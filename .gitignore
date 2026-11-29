@@ -1,0 +1,15 @@
+# Packed addons and signatures
+*.pbo
+*.bisign
+*.bikey
+
+# Game and tool logs
+*.log
+*.rpt
+*.mdmp
+
+# Editor and OS leftovers
+*.bak
+*.tmp
+Thumbs.db
+.DS_Store

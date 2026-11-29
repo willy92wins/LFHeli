@@ -1,0 +1,3 @@
+# Addon sources are consumed byte for byte by the Bohemia tools, and the build gates compare
+# sha256 of the source and of the packed PBO, so git must not rewrite line endings on checkout.
+* -text

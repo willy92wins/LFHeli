@@ -1,0 +1,398 @@
+// FLIR sight overlay. Camera framing: four corner brackets, a gapped reticle and three
+// readouts. Everything is proportional (all four exact flags 0) so it holds at any
+// resolution; bars are the white pixel the pilot HUD already ships.
+// Colors are set from script so the overlay can tint per vision mode.
+FrameWidgetClass LFHeliFLIROverlayRoot {
+ name "LFHeliFLIROverlayRoot"
+ position 0 0
+ size 1 1
+ hexactpos 0
+ vexactpos 0
+ hexactsize 0
+ vexactsize 0
+ ignorepointer 1
+ visible 0
+ {
+  ImageWidgetClass BracketTLH {
+   name "BracketTLH"
+   position 0.060000000 0.100000000
+   size 0.050000000 0.003500000
+   hexactpos 0
+   vexactpos 0
+   hexactsize 0
+   vexactsize 0
+   image0 "LFHeliCore\gui\textures\lfheli_white.paa"
+   mode blend
+   "src alpha" 1
+   stretch 1
+   ignorepointer 1
+   {}
+  }
+  ImageWidgetClass BracketTLV {
+   name "BracketTLV"
+   position 0.060000000 0.100000000
+   size 0.002800000 0.062000000
+   hexactpos 0
+   vexactpos 0
+   hexactsize 0
+   vexactsize 0
+   image0 "LFHeliCore\gui\textures\lfheli_white.paa"
+   mode blend
+   "src alpha" 1
+   stretch 1
+   ignorepointer 1
+   {}
+  }
+  ImageWidgetClass BracketTRH {
+   name "BracketTRH"
+   position 0.890000000 0.100000000
+   size 0.050000000 0.003500000
+   hexactpos 0
+   vexactpos 0
+   hexactsize 0
+   vexactsize 0
+   image0 "LFHeliCore\gui\textures\lfheli_white.paa"
+   mode blend
+   "src alpha" 1
+   stretch 1
+   ignorepointer 1
+   {}
+  }
+  ImageWidgetClass BracketTRV {
+   name "BracketTRV"
+   position 0.937200000 0.100000000
+   size 0.002800000 0.062000000
+   hexactpos 0
+   vexactpos 0
+   hexactsize 0
+   vexactsize 0
+   image0 "LFHeliCore\gui\textures\lfheli_white.paa"
+   mode blend
+   "src alpha" 1
+   stretch 1
+   ignorepointer 1
+   {}
+  }
+  ImageWidgetClass BracketBLH {
+   name "BracketBLH"
+   position 0.060000000 0.896500000
+   size 0.050000000 0.003500000
+   hexactpos 0
+   vexactpos 0
+   hexactsize 0
+   vexactsize 0
+   image0 "LFHeliCore\gui\textures\lfheli_white.paa"
+   mode blend
+   "src alpha" 1
+   stretch 1
+   ignorepointer 1
+   {}
+  }
+  ImageWidgetClass BracketBLV {
+   name "BracketBLV"
+   position 0.060000000 0.838000000
+   size 0.002800000 0.062000000
+   hexactpos 0
+   vexactpos 0
+   hexactsize 0
+   vexactsize 0
+   image0 "LFHeliCore\gui\textures\lfheli_white.paa"
+   mode blend
+   "src alpha" 1
+   stretch 1
+   ignorepointer 1
+   {}
+  }
+  ImageWidgetClass BracketBRH {
+   name "BracketBRH"
+   position 0.890000000 0.896500000
+   size 0.050000000 0.003500000
+   hexactpos 0
+   vexactpos 0
+   hexactsize 0
+   vexactsize 0
+   image0 "LFHeliCore\gui\textures\lfheli_white.paa"
+   mode blend
+   "src alpha" 1
+   stretch 1
+   ignorepointer 1
+   {}
+  }
+  ImageWidgetClass BracketBRV {
+   name "BracketBRV"
+   position 0.937200000 0.838000000
+   size 0.002800000 0.062000000
+   hexactpos 0
+   vexactpos 0
+   hexactsize 0
+   vexactsize 0
+   image0 "LFHeliCore\gui\textures\lfheli_white.paa"
+   mode blend
+   "src alpha" 1
+   stretch 1
+   ignorepointer 1
+   {}
+  }
+  ImageWidgetClass ReticleTL_H {
+   name "ReticleTL_H"
+   position 0.474000000 0.454000000
+   size 0.011000000 0.003700000
+   hexactpos 0
+   vexactpos 0
+   hexactsize 0
+   vexactsize 0
+   image0 "LFHeliCore\gui\textures\lfheli_white.paa"
+   mode blend
+   "src alpha" 1
+   stretch 1
+   ignorepointer 1
+   {}
+  }
+  ImageWidgetClass ReticleTL_V {
+   name "ReticleTL_V"
+   position 0.474000000 0.454000000
+   size 0.002200000 0.019500000
+   hexactpos 0
+   vexactpos 0
+   hexactsize 0
+   vexactsize 0
+   image0 "LFHeliCore\gui\textures\lfheli_white.paa"
+   mode blend
+   "src alpha" 1
+   stretch 1
+   ignorepointer 1
+   {}
+  }
+  ImageWidgetClass ReticleTR_H {
+   name "ReticleTR_H"
+   position 0.515000000 0.454000000
+   size 0.011000000 0.003700000
+   hexactpos 0
+   vexactpos 0
+   hexactsize 0
+   vexactsize 0
+   image0 "LFHeliCore\gui\textures\lfheli_white.paa"
+   mode blend
+   "src alpha" 1
+   stretch 1
+   ignorepointer 1
+   {}
+  }
+  ImageWidgetClass ReticleTR_V {
+   name "ReticleTR_V"
+   position 0.523800000 0.454000000
+   size 0.002200000 0.019500000
+   hexactpos 0
+   vexactpos 0
+   hexactsize 0
+   vexactsize 0
+   image0 "LFHeliCore\gui\textures\lfheli_white.paa"
+   mode blend
+   "src alpha" 1
+   stretch 1
+   ignorepointer 1
+   {}
+  }
+  ImageWidgetClass ReticleBL_H {
+   name "ReticleBL_H"
+   position 0.474000000 0.542300000
+   size 0.011000000 0.003700000
+   hexactpos 0
+   vexactpos 0
+   hexactsize 0
+   vexactsize 0
+   image0 "LFHeliCore\gui\textures\lfheli_white.paa"
+   mode blend
+   "src alpha" 1
+   stretch 1
+   ignorepointer 1
+   {}
+  }
+  ImageWidgetClass ReticleBL_V {
+   name "ReticleBL_V"
+   position 0.474000000 0.526500000
+   size 0.002200000 0.019500000
+   hexactpos 0
+   vexactpos 0
+   hexactsize 0
+   vexactsize 0
+   image0 "LFHeliCore\gui\textures\lfheli_white.paa"
+   mode blend
+   "src alpha" 1
+   stretch 1
+   ignorepointer 1
+   {}
+  }
+  ImageWidgetClass ReticleBR_H {
+   name "ReticleBR_H"
+   position 0.515000000 0.542300000
+   size 0.011000000 0.003700000
+   hexactpos 0
+   vexactpos 0
+   hexactsize 0
+   vexactsize 0
+   image0 "LFHeliCore\gui\textures\lfheli_white.paa"
+   mode blend
+   "src alpha" 1
+   stretch 1
+   ignorepointer 1
+   {}
+  }
+  ImageWidgetClass ReticleBR_V {
+   name "ReticleBR_V"
+   position 0.523800000 0.526500000
+   size 0.002200000 0.019500000
+   hexactpos 0
+   vexactpos 0
+   hexactsize 0
+   vexactsize 0
+   image0 "LFHeliCore\gui\textures\lfheli_white.paa"
+   mode blend
+   "src alpha" 1
+   stretch 1
+   ignorepointer 1
+   {}
+  }
+  ImageWidgetClass GuideL {
+   name "GuideL"
+   position 0.436000000 0.498150000
+   size 0.030000000 0.003700000
+   hexactpos 0
+   vexactpos 0
+   hexactsize 0
+   vexactsize 0
+   image0 "LFHeliCore\gui\textures\lfheli_white.paa"
+   mode blend
+   "src alpha" 1
+   stretch 1
+   ignorepointer 1
+   {}
+  }
+  ImageWidgetClass GuideR {
+   name "GuideR"
+   position 0.534000000 0.498150000
+   size 0.030000000 0.003700000
+   hexactpos 0
+   vexactpos 0
+   hexactsize 0
+   vexactsize 0
+   image0 "LFHeliCore\gui\textures\lfheli_white.paa"
+   mode blend
+   "src alpha" 1
+   stretch 1
+   ignorepointer 1
+   {}
+  }
+  ImageWidgetClass GuideT {
+   name "GuideT"
+   position 0.498900000 0.416500000
+   size 0.002200000 0.030000000
+   hexactpos 0
+   vexactpos 0
+   hexactsize 0
+   vexactsize 0
+   image0 "LFHeliCore\gui\textures\lfheli_white.paa"
+   mode blend
+   "src alpha" 1
+   stretch 1
+   ignorepointer 1
+   {}
+  }
+  ImageWidgetClass GuideB {
+   name "GuideB"
+   position 0.498900000 0.553500000
+   size 0.002200000 0.030000000
+   hexactpos 0
+   vexactpos 0
+   hexactsize 0
+   vexactsize 0
+   image0 "LFHeliCore\gui\textures\lfheli_white.paa"
+   mode blend
+   "src alpha" 1
+   stretch 1
+   ignorepointer 1
+   {}
+  }
+  ImageWidgetClass PipH {
+   name "PipH"
+   position 0.495500000 0.498150000
+   size 0.009000000 0.003700000
+   hexactpos 0
+   vexactpos 0
+   hexactsize 0
+   vexactsize 0
+   image0 "LFHeliCore\gui\textures\lfheli_white.paa"
+   mode blend
+   "src alpha" 1
+   stretch 1
+   ignorepointer 1
+   {}
+  }
+  ImageWidgetClass PipV {
+   name "PipV"
+   position 0.498900000 0.491500000
+   size 0.002200000 0.017000000
+   hexactpos 0
+   vexactpos 0
+   hexactsize 0
+   vexactsize 0
+   image0 "LFHeliCore\gui\textures\lfheli_white.paa"
+   mode blend
+   "src alpha" 1
+   stretch 1
+   ignorepointer 1
+   {}
+  }
+  TextWidgetClass ModeValue {
+   name "ModeValue"
+   position 0.062000000 0.068000000
+   size 0.140000000 0.024000000
+   hexactpos 0
+   vexactpos 0
+   hexactsize 0
+   vexactsize 0
+   text "TV"
+   "font" "gui/fonts/sdf_MetronBook72"
+   "exact text" 0
+   text_proportion 0.727273
+   "text halign" left
+   "text valign" center
+   ignorepointer 1
+   {}
+  }
+  TextWidgetClass ZoomValue {
+   name "ZoomValue"
+   position 0.798000000 0.068000000
+   size 0.140000000 0.024000000
+   hexactpos 0
+   vexactpos 0
+   hexactsize 0
+   vexactsize 0
+   text "x1.0"
+   "font" "gui/fonts/sdf_MetronBook72"
+   "exact text" 0
+   text_proportion 0.727273
+   "text halign" right
+   "text valign" center
+   ignorepointer 1
+   {}
+  }
+  TextWidgetClass AimValue {
+   name "AimValue"
+   position 0.420000000 0.910000000
+   size 0.160000000 0.024000000
+   hexactpos 0
+   vexactpos 0
+   hexactsize 0
+   vexactsize 0
+   text "AZ 000  EL 000"
+   "font" "gui/fonts/sdf_MetronBook72"
+   "exact text" 0
+   text_proportion 0.727273
+   "text halign" center
+   "text valign" center
+   ignorepointer 1
+   {}
+  }
+ }
+}

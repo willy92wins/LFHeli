@@ -1,0 +1,114 @@
+<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<modded_inputs>
+    <inputs>
+        <actions>
+            <!-- LFHeli pilot channels (plan 4-W4). Opposing pairs compose to
+                 [-1,1] in LFHeliInputs.Read; the preset mirrors the DayZ
+                 Expansion helicopter defaults for muscle memory. -->
+            <input name="UALFHeliCollectiveUp" loc="STR_LFHELI_INPUT_COLLECTIVE_UP"/>
+            <input name="UALFHeliCollectiveDown" loc="STR_LFHELI_INPUT_COLLECTIVE_DOWN"/>
+            <input name="UALFHeliCyclicForward" loc="STR_LFHELI_INPUT_CYCLIC_FORWARD"/>
+            <input name="UALFHeliCyclicBackward" loc="STR_LFHELI_INPUT_CYCLIC_BACKWARD"/>
+            <input name="UALFHeliCyclicLeft" loc="STR_LFHELI_INPUT_CYCLIC_LEFT"/>
+            <input name="UALFHeliCyclicRight" loc="STR_LFHELI_INPUT_CYCLIC_RIGHT"/>
+            <input name="UALFHeliYawLeft" loc="STR_LFHELI_INPUT_YAW_LEFT"/>
+            <input name="UALFHeliYawRight" loc="STR_LFHELI_INPUT_YAW_RIGHT"/>
+            <input name="UALFHeliRecover" loc="STR_LFHELI_INPUT_RECOVER"/>
+        </actions>
+
+        <!-- Suppress the inherited CarScript driving/gear actions only while
+             the local player is LFHeli pilot. LFHeliPlayerBase activates
+             this group on driver enter and removes it on driver leave. -->
+        <exclude name="lfhelicopter">
+            <input name="UACarForward"/>
+            <input name="UACarBack"/>
+            <input name="UACarLeft"/>
+            <input name="UACarRight"/>
+            <input name="UACarShiftGearUp"/>
+            <input name="UACarShiftGearDown"/>
+        </exclude>
+
+        <!-- Private suppression group for the FLIR spectator camera. The shared
+             "menu" group carries no refcount: chat, pause and inventory add and
+             remove it too, so closing chat inside the FLIR used to drop the
+             suppression and let hold-F complete a vanilla get-out. Contents mirror
+             the gameplay-relevant part of vanilla "menu" (P:\bin\specific.xml:262-266).
+             The code adds this group AND "menu"; this one is what survives a chat close. -->
+        <exclude name="lfheliflir">
+            <!-- 2026-08-19: "inventory" pulled in "aiming" (P:/bin/specific.xml:245),
+                 and "aiming" IS UAAimLeft/Right/Up/Down (:149-154). With that group
+                 suppressed the sight could never read a look axis, so the camera
+                 answered WASD and ignored the mouse. Expanded to inventory's own
+                 contents MINUS aiming, keeping every gameplay channel that must stay
+                 gated (hold-F get-out, gestures, stances, optics). -->
+            <include name="gestures"/>
+            <include name="stances"/>
+            <include name="optics"/>
+            <include name="actions"/>
+            <input name="UAUIGesturesOpen"/>
+            <include name="hotkey"/>
+            <include name="movement"/>
+            <!-- Gate pilot channels only while the FLIR spectator session is
+                 active (AddActiveInputExcludes). Outside FLIR this group is
+                 inactive, so WASD/Q keep flying the heli unchanged. -->
+            <input name="UALFHeliCyclicForward"/>
+            <input name="UALFHeliCyclicBackward"/>
+            <input name="UALFHeliCyclicLeft"/>
+            <input name="UALFHeliCyclicRight"/>
+            <input name="UALFHeliYawLeft"/>
+            <input name="UALFHeliYawRight"/>
+        </exclude>
+
+        <!-- Group the pilot channels under one heading in the controls menu,
+             mirroring the shipped RFFS heli (RFFSHeli_Core modded_Inputs.xml).
+             Cosmetic: sorting sets menu grouping, not action evaluation. -->
+        <sorting name="lfheli" loc="STR_LFHELI_KEYBINDINGS">
+            <input name="UALFHeliCollectiveUp"/>
+            <input name="UALFHeliCollectiveDown"/>
+            <input name="UALFHeliCyclicForward"/>
+            <input name="UALFHeliCyclicBackward"/>
+            <input name="UALFHeliCyclicLeft"/>
+            <input name="UALFHeliCyclicRight"/>
+            <input name="UALFHeliYawLeft"/>
+            <input name="UALFHeliYawRight"/>
+            <input name="UALFHeliRecover"/>
+        </sorting>
+    </inputs>
+    <preset>
+        <input name="UALFHeliCollectiveUp">
+            <btn name="kLShift"/>
+            <btn name="x1TriggerRight"/>
+        </input>
+        <input name="UALFHeliCollectiveDown">
+            <btn name="kZ"/>
+            <btn name="x1TriggerLeft"/>
+        </input>
+        <input name="UALFHeliCyclicForward">
+            <btn name="kW"/>
+            <btn name="x1LeftThumbUp"/>
+        </input>
+        <input name="UALFHeliCyclicBackward">
+            <btn name="kS"/>
+            <btn name="x1LeftThumbDown"/>
+        </input>
+        <input name="UALFHeliCyclicLeft">
+            <btn name="kA"/>
+            <btn name="x1LeftThumbLeft"/>
+        </input>
+        <input name="UALFHeliCyclicRight">
+            <btn name="kD"/>
+            <btn name="x1LeftThumbRight"/>
+        </input>
+        <input name="UALFHeliYawLeft">
+            <btn name="kQ"/>
+            <btn name="x1ShoulderLeft"/>
+        </input>
+        <input name="UALFHeliYawRight">
+            <btn name="kE"/>
+            <btn name="x1ShoulderRight"/>
+        </input>
+        <input name="UALFHeliRecover">
+            <btn name="kX"/>
+        </input>
+    </preset>
+</modded_inputs>

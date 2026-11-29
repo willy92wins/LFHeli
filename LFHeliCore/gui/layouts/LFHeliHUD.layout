@@ -1,0 +1,569 @@
+// LFHeli pilot HUD. Static geometry is proportional inside a runtime 16:9 SafeCanvas.
+FrameWidgetClass LFHeliHUDRoot {
+ name "LFHeliHUDRoot"
+ position 0 0
+ size 1 1
+ hexactpos 0
+ vexactpos 0
+ hexactsize 0
+ vexactsize 0
+ ignorepointer 1
+ visible 0
+ {
+  FrameWidgetClass SafeCanvas {
+   name "SafeCanvas"
+   position 0 0
+   size 1 1
+   hexactpos 0
+   vexactpos 0
+   hexactsize 0
+   vexactsize 0
+   ignorepointer 1
+   {
+    FrameWidgetClass CompassClip {
+     name "CompassClip"
+     position 0.3125 0.037037037
+     size 0.375 0.059259259
+     hexactpos 0
+     vexactpos 0
+     hexactsize 0
+     vexactsize 0
+     clipchildren 1
+     ignorepointer 1
+     {
+      ImageWidgetClass CompassStripA {
+       name "CompassStripA"
+       position 0 0
+       size 2.844444444 1
+       hexactpos 0
+       vexactpos 0
+       hexactsize 0
+       vexactsize 0
+       image0 "LFHeliCore\gui\textures\lfheli_compass_strip.paa"
+       mode blend
+       "src alpha" 1
+       stretch 1
+       ignorepointer 1
+       {}
+      }
+      ImageWidgetClass CompassStripB {
+       name "CompassStripB"
+       position 2.844444444 0
+       size 2.844444444 1
+       hexactpos 0
+       vexactpos 0
+       hexactsize 0
+       vexactsize 0
+       image0 "LFHeliCore\gui\textures\lfheli_compass_strip.paa"
+       mode blend
+       "src alpha" 1
+       stretch 1
+       ignorepointer 1
+       {}
+      }
+     }
+    }
+    ImageWidgetClass CompassCaret {
+     name "CompassCaret"
+     position 0.498958333 0.096296296
+     size 0.002083333 0.012962963
+     hexactpos 0
+     vexactpos 0
+     hexactsize 0
+     vexactsize 0
+     image0 "LFHeliCore\gui\textures\lfheli_white.paa"
+     mode blend
+     "src alpha" 1
+     stretch 1
+     ignorepointer 1
+     {}
+    }
+    ImageWidgetClass HdgBox {
+     name "HdgBox"
+     position 0.483333333 0.005555556
+     size 0.033333333 0.059259259
+     hexactpos 0
+     vexactpos 0
+     hexactsize 0
+     vexactsize 0
+     image0 "LFHeliCore\gui\textures\lfheli_hdg_box.paa"
+     mode blend
+     "src alpha" 1
+     stretch 1
+     ignorepointer 1
+     {}
+    }
+    TextWidgetClass HdgValue {
+     name "HdgValue"
+     position 0.4875 0.009259259
+     size 0.025 0.02037037
+     hexactpos 0
+     vexactpos 0
+     hexactsize 0
+     vexactsize 0
+     text "000"
+     "font" "gui/fonts/sdf_MetronBook72"
+     "exact text" 0
+     text_proportion 0.727273
+     "text halign" center
+     "text valign" center
+     ignorepointer 1
+     {}
+    }
+    ImageWidgetClass Pipper {
+     name "Pipper"
+     position 0.4625 0.466666667
+     size 0.133333333 0.118518519
+     hexactpos 0
+     vexactpos 0
+     hexactsize 0
+     vexactsize 0
+     image0 "LFHeliCore\gui\textures\lfheli_pipper.paa"
+     mode blend
+     "src alpha" 1
+     stretch 1
+     ignorepointer 1
+     {}
+    }
+    ImageWidgetClass AltRule {
+     name "AltRule"
+     position 0.214583333 0.675925926
+     size 0.000520833 0.25
+     hexactpos 0
+     vexactpos 0
+     hexactsize 0
+     vexactsize 0
+     image0 "LFHeliCore\gui\textures\lfheli_white.paa"
+     mode blend
+     "src alpha" 1
+     stretch 1
+     ignorepointer 1
+     {}
+    }
+    FrameWidgetClass AltClip {
+     name "AltClip"
+     position 0.214583333 0.675925926
+     size 0.061458333 0.25
+     hexactpos 0
+     vexactpos 0
+     hexactsize 0
+     vexactsize 0
+     clipchildren 1
+     ignorepointer 1
+     {
+      ImageWidgetClass AltStrip {
+       name "AltStrip"
+       position 0 0
+       size 1.084745763 3.792592593
+       hexactpos 0
+       vexactpos 0
+       hexactsize 0
+       vexactsize 0
+       image0 "LFHeliCore\gui\textures\lfheli_alt_strip.paa"
+       mode blend
+       "src alpha" 1
+       stretch 1
+       ignorepointer 1
+       {}
+      }
+     }
+    }
+    ImageWidgetClass AltCallout {
+     name "AltCallout"
+     position 0.158333333 0.782407407
+     size 0.066666667 0.059259259
+     hexactpos 0
+     vexactpos 0
+     hexactsize 0
+     vexactsize 0
+     image0 "LFHeliCore\gui\textures\lfheli_callout.paa"
+     mode blend
+     "src alpha" 1
+     stretch 1
+     ignorepointer 1
+     {}
+    }
+    TextWidgetClass AltValue {
+     name "AltValue"
+     position 0.158333333 0.787962963
+     size 0.046875 0.027777778
+     hexactpos 0
+     vexactpos 0
+     hexactsize 0
+     vexactsize 0
+     text "0"
+     "font" "gui/fonts/sdf_MetronBook72"
+     "exact text" 0
+     text_proportion 1
+     "text halign" center
+     "text valign" center
+     ignorepointer 1
+     {}
+    }
+    TextWidgetClass AltUnit {
+     name "AltUnit"
+     position 0.214583333 0.933333333
+     size 0.0625 0.016666667
+     hexactpos 0
+     vexactpos 0
+     hexactsize 0
+     vexactsize 0
+     text "#STR_LFHELI_HUD_AGL"
+     "font" "gui/fonts/sdf_MetronBook72"
+     "exact text" 0
+     text_proportion 0.722222
+     ignorepointer 1
+     {}
+    }
+    ImageWidgetClass VsRule {
+     name "VsRule"
+     position 0.288541667 0.675925926
+     size 0.000520833 0.25
+     hexactpos 0
+     vexactpos 0
+     hexactsize 0
+     vexactsize 0
+     image0 "LFHeliCore\gui\textures\lfheli_white.paa"
+     mode blend
+     "src alpha" 1
+     stretch 1
+     ignorepointer 1
+     {}
+    }
+    ImageWidgetClass VsZero {
+     name "VsZero"
+     position 0.284375 0.8
+     size 0.008854167 0.001851852
+     hexactpos 0
+     vexactpos 0
+     hexactsize 0
+     vexactsize 0
+     image0 "LFHeliCore\gui\textures\lfheli_white.paa"
+     mode blend
+     "src alpha" 1
+     stretch 1
+     ignorepointer 1
+     {}
+    }
+    ImageWidgetClass VsBar {
+     name "VsBar"
+     position 0.288541667 0.800925926
+     size 0.0046875 0.000925926
+     hexactpos 0
+     vexactpos 0
+     hexactsize 0
+     vexactsize 0
+     image0 "LFHeliCore\gui\textures\lfheli_white.paa"
+     mode blend
+     "src alpha" 1
+     stretch 1
+     ignorepointer 1
+     {}
+    }
+    TextWidgetClass VsMax {
+     name "VsMax"
+     position 0.284375 0.67037037
+     size 0.022916667 0.016666667
+     hexactpos 0
+     vexactpos 0
+     hexactsize 0
+     vexactsize 0
+     text "+10"
+     "font" "gui/fonts/sdf_MetronBook72"
+     "exact text" 0
+     text_proportion 0.777778
+     ignorepointer 1
+     {}
+    }
+    TextWidgetClass VsMin {
+     name "VsMin"
+     position 0.284375 0.914814815
+     size 0.022916667 0.016666667
+     hexactpos 0
+     vexactpos 0
+     hexactsize 0
+     vexactsize 0
+     text "-10"
+     "font" "gui/fonts/sdf_MetronBook72"
+     "exact text" 0
+     text_proportion 0.777778
+     ignorepointer 1
+     {}
+    }
+    TextWidgetClass VsValue {
+     name "VsValue"
+     position 0.302083333 0.783333333
+     size 0.067708333 0.02962963
+     hexactpos 0
+     vexactpos 0
+     hexactsize 0
+     vexactsize 0
+     text "0.0"
+     "font" "gui/fonts/sdf_MetronBook72"
+     "exact text" 0
+     text_proportion 0.9375
+     ignorepointer 1
+     {}
+    }
+    TextWidgetClass VsUnit {
+     name "VsUnit"
+     position 0.302083333 0.816666667
+     size 0.067708333 0.016666667
+     hexactpos 0
+     vexactpos 0
+     hexactsize 0
+     vexactsize 0
+     text "#STR_LFHELI_HUD_VS"
+     "font" "gui/fonts/sdf_MetronBook72"
+     "exact text" 0
+     text_proportion 0.722222
+     ignorepointer 1
+     {}
+    }
+    ImageWidgetClass FuelIcon {
+     name "FuelIcon"
+     position 0.047916667 0.731481481
+     size 0.014666667 0.026074074
+     hexactpos 0
+     vexactpos 0
+     hexactsize 0
+     vexactsize 0
+     image0 "LFHeliCore\gui\textures\lfheli_fuel.paa"
+     mode blend
+     "src alpha" 1
+     stretch 1
+     ignorepointer 1
+     {}
+    }
+    ImageWidgetClass FuelSeg0 {
+     name "FuelSeg0"
+     position 0.064583333 0.737962963
+     size 0.007291667 0.008333333
+     hexactpos 0
+     vexactpos 0
+     hexactsize 0
+     vexactsize 0
+     image0 "LFHeliCore\gui\textures\lfheli_white.paa"
+     mode blend
+     "src alpha" 1
+     stretch 1
+     ignorepointer 1
+     {}
+    }
+    ImageWidgetClass FuelSeg1 {
+     name "FuelSeg1"
+     position 0.0734375 0.737962963
+     size 0.007291667 0.008333333
+     hexactpos 0
+     vexactpos 0
+     hexactsize 0
+     vexactsize 0
+     image0 "LFHeliCore\gui\textures\lfheli_white.paa"
+     mode blend
+     "src alpha" 1
+     stretch 1
+     ignorepointer 1
+     {}
+    }
+    ImageWidgetClass FuelSeg2 {
+     name "FuelSeg2"
+     position 0.082291667 0.737962963
+     size 0.007291667 0.008333333
+     hexactpos 0
+     vexactpos 0
+     hexactsize 0
+     vexactsize 0
+     image0 "LFHeliCore\gui\textures\lfheli_white.paa"
+     mode blend
+     "src alpha" 1
+     stretch 1
+     ignorepointer 1
+     {}
+    }
+    ImageWidgetClass FuelSeg3 {
+     name "FuelSeg3"
+     position 0.091145833 0.737962963
+     size 0.007291667 0.008333333
+     hexactpos 0
+     vexactpos 0
+     hexactsize 0
+     vexactsize 0
+     image0 "LFHeliCore\gui\textures\lfheli_white.paa"
+     mode blend
+     "src alpha" 1
+     stretch 1
+     ignorepointer 1
+     {}
+    }
+    ImageWidgetClass FuelSeg4 {
+     name "FuelSeg4"
+     position 0.1 0.737962963
+     size 0.007291667 0.008333333
+     hexactpos 0
+     vexactpos 0
+     hexactsize 0
+     vexactsize 0
+     image0 "LFHeliCore\gui\textures\lfheli_white.paa"
+     mode blend
+     "src alpha" 1
+     stretch 1
+     ignorepointer 1
+     {}
+    }
+    ImageWidgetClass FuelSeg5 {
+     name "FuelSeg5"
+     position 0.108854167 0.737962963
+     size 0.007291667 0.008333333
+     hexactpos 0
+     vexactpos 0
+     hexactsize 0
+     vexactsize 0
+     image0 "LFHeliCore\gui\textures\lfheli_white.paa"
+     mode blend
+     "src alpha" 1
+     stretch 1
+     ignorepointer 1
+     {}
+    }
+    ImageWidgetClass FuelSeg6 {
+     name "FuelSeg6"
+     position 0.117708333 0.737962963
+     size 0.007291667 0.008333333
+     hexactpos 0
+     vexactpos 0
+     hexactsize 0
+     vexactsize 0
+     image0 "LFHeliCore\gui\textures\lfheli_white.paa"
+     mode blend
+     "src alpha" 1
+     stretch 1
+     ignorepointer 1
+     {}
+    }
+    ImageWidgetClass FuelSeg7 {
+     name "FuelSeg7"
+     position 0.1265625 0.737962963
+     size 0.007291667 0.008333333
+     hexactpos 0
+     vexactpos 0
+     hexactsize 0
+     vexactsize 0
+     image0 "LFHeliCore\gui\textures\lfheli_white.paa"
+     mode blend
+     "src alpha" 1
+     stretch 1
+     ignorepointer 1
+     {}
+    }
+    TextWidgetClass FuelLabel {
+     name "FuelLabel"
+     position 0.140104167 0.734259259
+     size 0.046875 0.016666667
+     hexactpos 0
+     vexactpos 0
+     hexactsize 0
+     vexactsize 0
+     text "#STR_LFHELI_HUD_FUEL"
+     "font" "gui/fonts/sdf_MetronBook72"
+     "exact text" 0
+     text_proportion 0.722222
+     ignorepointer 1
+     {}
+    }
+    TextWidgetClass GsLabel {
+     name "GsLabel"
+     position 0.047916667 0.785185185
+     size 0.046875 0.016666667
+     hexactpos 0
+     vexactpos 0
+     hexactsize 0
+     vexactsize 0
+     text "#STR_LFHELI_HUD_GS"
+     "font" "gui/fonts/sdf_MetronBook72"
+     "exact text" 0
+     text_proportion 0.722222
+     ignorepointer 1
+     {}
+    }
+    TextWidgetClass GsValue {
+     name "GsValue"
+     position 0.047916667 0.801851852
+     size 0.067708333 0.044444444
+     hexactpos 0
+     vexactpos 0
+     hexactsize 0
+     vexactsize 0
+     text "0"
+     "font" "gui/fonts/sdf_MetronBook72"
+     "exact text" 0
+     text_proportion 0.958333
+     ignorepointer 1
+     {}
+    }
+    TextWidgetClass GsUnit {
+     name "GsUnit"
+     position 0.091145833 0.824074074
+     size 0.041666667 0.02037037
+     hexactpos 0
+     vexactpos 0
+     hexactsize 0
+     vexactsize 0
+     text "km/h"
+     "font" "gui/fonts/sdf_MetronBook72"
+     "exact text" 0
+     text_proportion 0.863636
+     ignorepointer 1
+     {}
+    }
+    ImageWidgetClass GsTrack {
+     name "GsTrack"
+     position 0.047916667 0.855555556
+     size 0.1140625 0.001851852
+     hexactpos 0
+     vexactpos 0
+     hexactsize 0
+     vexactsize 0
+     image0 "LFHeliCore\gui\textures\lfheli_white.paa"
+     mode blend
+     "src alpha" 1
+     stretch 1
+     ignorepointer 1
+     {}
+    }
+    ImageWidgetClass GsFill {
+     name "GsFill"
+     position 0.047916667 0.855555556
+     size 0.000520833 0.001851852
+     hexactpos 0
+     vexactpos 0
+     hexactsize 0
+     vexactsize 0
+     image0 "LFHeliCore\gui\textures\lfheli_white.paa"
+     mode blend
+     "src alpha" 1
+     stretch 1
+     ignorepointer 1
+     {}
+    }
+    TextWidgetClass WarnCaption {
+     name "WarnCaption"
+     position 0.421875 0.555555556
+     size 0.15625 0.02037037
+     hexactpos 0
+     vexactpos 0
+     hexactsize 0
+     vexactsize 0
+     text ""
+     "font" "gui/fonts/sdf_MetronBook72"
+     "exact text" 0
+     text_proportion 0.727273
+     "text halign" center
+     "text valign" center
+     visible 0
+     ignorepointer 1
+     {}
+    }
+   }
+  }
+ }
+}
