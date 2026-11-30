@@ -1,11 +1,6 @@
 // Client-only pilot instruments. Geometry is authored on a 1920x1080 canvas
 // and scaled uniformly by SafeCanvas so every supported aspect ratio is stable.
 
-// Recentered ViewGeometry points in engine model-space (P3D X/Z flip).
-// Nose and tail define the production CCIP boresight and the alignment probe.
-static const vector LFHELI_PIPPER_NOSE_MS = "0.000000 0.382961 5.826049";
-static const vector LFHELI_PIPPER_TAIL_MS = "0.000000 0.467961 -2.248951";
-
 class LFHeliHUD
 {
     static ref LFHeliHUD s_Instance;
@@ -73,7 +68,6 @@ class LFHeliHUD
     protected TextWidget m_AltValue;
     protected TextWidget m_VsValue;
     protected TextWidget m_GsValue;
-    protected TextWidget m_WarnCaption;
 
     protected ref array<Widget> m_MainWidgets;
     protected ref array<Widget> m_SecondaryWidgets;
@@ -190,13 +184,12 @@ class LFHeliHUD
         m_AltValue = TextWidget.Cast(m_Root.FindAnyWidget("AltValue"));
         m_VsValue = TextWidget.Cast(m_Root.FindAnyWidget("VsValue"));
         m_GsValue = TextWidget.Cast(m_Root.FindAnyWidget("GsValue"));
-        m_WarnCaption = TextWidget.Cast(m_Root.FindAnyWidget("WarnCaption"));
 
         if (!m_SafeCanvas || !m_CompassA || !m_CompassB || !m_AltStrip)
             ok = false;
         if (!m_VsBar || !m_GsFill || !m_FuelIcon)
             ok = false;
-        if (!m_HdgValue || !m_AltValue || !m_VsValue || !m_GsValue || !m_WarnCaption)
+        if (!m_HdgValue || !m_AltValue || !m_VsValue || !m_GsValue)
             ok = false;
         if (!m_Root.FindAnyWidget("CompassClip") || !m_Root.FindAnyWidget("AltClip"))
             ok = false;
@@ -248,12 +241,6 @@ class LFHeliHUD
         ConfigureText(m_AltValue);
         ConfigureText(m_VsValue);
         ConfigureText(m_GsValue);
-        if (m_WarnCaption)
-            ConfigureText(m_WarnCaption);
-        // Kept wired (the layout still owns it) but never shown; hide it here so
-        // it cannot flash for one frame before the first update.
-        if (m_WarnCaption)
-            m_WarnCaption.Show(false);
 
         if (!AddFuelSegment(m_Root.FindAnyWidget("FuelSeg0")))
             ok = false;
@@ -341,7 +328,6 @@ class LFHeliHUD
         m_AltValue = null;
         m_VsValue = null;
         m_GsValue = null;
-        m_WarnCaption = null;
         m_CurrentHeli = null;
         m_Visible = false;
         m_Seeded = false;
@@ -397,7 +383,7 @@ class LFHeliHUD
             UpdateSafeCanvas(true);
         else
         {
-            if (!m_GlassProbeEmitted && m_CurrentHeli && m_CurrentHeli.CrewMember(0) != GetGame().GetPlayer())
+            if (FlightProbesEnabled() && !m_GlassProbeEmitted && m_CurrentHeli && m_CurrentHeli.CrewMember(0) != GetGame().GetPlayer())
                 Print("[LFHELI-HUDPREP-INCONCLUSIVE] reason=left-driver-seat-before-valid-1pp-guard");
             m_CurrentHeli = null;
             m_Seeded = false;
@@ -456,16 +442,21 @@ class LFHeliHUD
         // Project the first world contact along the tail-to-nose boresight, or the
         // range endpoint when clear. The ray is throttled; the cached world point
         // is reprojected every frame so the crosshair still tracks the camera.
+        // Airframes that declare no boresight points (lfheliPipper*MS) skip the
+        // ray entirely; with projZ left at -1 the crosshair stays hidden.
         float projZ = -1.0;
-        if (engineOn)
+        bool hasPipper = heli.LFHeliHasPipper();
+        if (!hasPipper)
+            m_PipperRayValid = false;
+        if (engineOn && hasPipper)
         {
             m_PipperRayAccum = m_PipperRayAccum + dt;
             bool castRay = !m_PipperRayValid || m_PipperRayAccum >= PIPPER_RAY_INTERVAL_S;
             if (castRay)
             {
                 m_PipperRayAccum = 0;
-                vector pipperOrigin = heli.ModelToWorld(LFHELI_PIPPER_NOSE_MS);
-                vector pipperTailW = heli.ModelToWorld(LFHELI_PIPPER_TAIL_MS);
+                vector pipperOrigin = heli.ModelToWorld(heli.LFHeliPipperNoseMS());
+                vector pipperTailW = heli.ModelToWorld(heli.LFHeliPipperTailMS());
                 vector pipperDir = pipperOrigin - pipperTailW;
                 pipperDir.Normalize();
                 vector pipperEnd = pipperOrigin + pipperDir * PIPPER_RANGE_M;
@@ -644,10 +635,14 @@ class LFHeliHUD
         if (m_PipperAlignEmitted || !m_Visible)
             return;
 
+        // No declared boresight on this airframe: nothing to align.
+        if (!heli.LFHeliHasPipper())
+            return;
+
         float artX = widgetX + widgetW * (PIPPER_ART_CX / PIPPER_TEX_W);
         float artY = widgetY + widgetH * (PIPPER_ART_CY / PIPPER_TEX_H);
-        vector noseScreen = GetGame().GetScreenPos(heli.ModelToWorld(LFHELI_PIPPER_NOSE_MS));
-        vector tailScreen = GetGame().GetScreenPos(heli.ModelToWorld(LFHELI_PIPPER_TAIL_MS));
+        vector noseScreen = GetGame().GetScreenPos(heli.ModelToWorld(heli.LFHeliPipperNoseMS()));
+        vector tailScreen = GetGame().GetScreenPos(heli.ModelToWorld(heli.LFHeliPipperTailMS()));
         int hitValue = 0;
         if (impactHit)
             hitValue = 1;
@@ -1008,8 +1003,6 @@ class LFHeliHUD
         // blinking light instead. The VS field still turns red so the descent cue
         // survives without words.
         m_VsValue.SetColor(mainColor);
-        if (m_WarnCaption)
-            m_WarnCaption.Show(false);
         if (warning >= 2)
             m_VsValue.SetColor(COL_RED);
     }

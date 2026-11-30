@@ -20,6 +20,8 @@ class LFHeliFLIROverlay
     static const int TINT_NORMAL = 0xE6D8F0E0;
     static const int TINT_NVG = 0xE68CFF9E;
     static const int TINT_THERMAL = 0xE6FFC44D;
+    // Sentinel for "no value written yet": mode and zoom are non-negative.
+    static const int TEXT_UNSET = -1;
 
     protected Widget m_Root;
     protected TextWidget m_ModeValue;
@@ -28,8 +30,10 @@ class LFHeliFLIROverlay
     protected ref array<Widget> m_Tinted;
 
     protected int m_LastTint;
-    protected string m_LastMode;
-    protected string m_LastZoom;
+    // Cache the source value, not just the output string, so an unchanged frame does
+    // no formatting at all. Aim stays a formatted string: it is not an integer readout.
+    protected int m_LastVisionMode;
+    protected int m_LastZoomStep;
     protected string m_LastAim;
     protected bool m_Shown;
 
@@ -57,8 +61,8 @@ class LFHeliFLIROverlay
     {
         m_Tinted = new array<Widget>();
         m_LastTint = 0;
-        m_LastMode = "";
-        m_LastZoom = "";
+        m_LastVisionMode = TEXT_UNSET;
+        m_LastZoomStep = TEXT_UNSET;
         m_LastAim = "";
         m_Shown = false;
 
@@ -146,6 +150,17 @@ class LFHeliFLIROverlay
         m_AimValue = null;
         if (m_Tinted)
             m_Tinted.Clear();
+        InvalidateTextCache();
+    }
+
+    // Forget the last written values so the next shown frame writes all three texts
+    // again, even if the numbers did not change while the overlay was hidden.
+    protected void InvalidateTextCache()
+    {
+        m_LastTint = 0;
+        m_LastVisionMode = TEXT_UNSET;
+        m_LastZoomStep = TEXT_UNSET;
+        m_LastAim = "";
     }
 
     bool IsBuilt()
@@ -161,6 +176,8 @@ class LFHeliFLIROverlay
             return;
         m_Shown = show;
         m_Root.Show(show);
+        if (!show)
+            InvalidateTextCache();
     }
 
     protected int TintForMode(int visionMode)
@@ -210,8 +227,6 @@ class LFHeliFLIROverlay
         int tint;
         int i;
         int count;
-        string mode;
-        string zoom;
         string aim;
         Widget bar;
 
@@ -234,19 +249,18 @@ class LFHeliFLIROverlay
             m_AimValue.SetColor(tint);
         }
 
-        // Dirty-check every string: SetText on an unchanged value still relayouts the widget.
-        mode = ModeLabel(visionMode);
-        if (mode != m_LastMode)
+        // Compare the source values before formatting: SetText on an unchanged value still
+        // relayouts the widget, and building the strings every frame is wasted work.
+        if (visionMode != m_LastVisionMode)
         {
-            m_LastMode = mode;
-            m_ModeValue.SetText(mode);
+            m_LastVisionMode = visionMode;
+            m_ModeValue.SetText(ModeLabel(visionMode));
         }
 
-        zoom = "x" + zoomStep.ToString();
-        if (zoom != m_LastZoom)
+        if (zoomStep != m_LastZoomStep)
         {
-            m_LastZoom = zoom;
-            m_ZoomValue.SetText(zoom);
+            m_LastZoomStep = zoomStep;
+            m_ZoomValue.SetText("x" + zoomStep.ToString());
         }
 
         aim = "AZ " + AngleText(yaw);

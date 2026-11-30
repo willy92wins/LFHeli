@@ -1,16 +1,17 @@
 #ifndef SERVER
 
-// Client-only thermal paint for living entities while the helicopter FLIR is THERMAL.
+// Client-only thermal paint for living entities and running vehicles while the helicopter FLIR is THERMAL.
 // Intended hooks: LFHeliFLIRClientSession.ApplyVisionMode (on) and ClearVisionEffects (off / sight close).
 // Public API: LFHeliFLIRThermalPaint.SetActive, .Tick, .ClearAll.
 //
 // Restoration invariant (a painted entity cannot remain glowing):
 // Every SetObjectTexture / SetObjectMaterial performed by this module is paired with a
 // record in s_Painted that holds the pre-paint GetObjectTexture / GetObjectMaterial values.
-// A record stays painted only if the current scan reaffirms it (alive, inside the
-// DYNAMIC query radius, in front of the camera, and LOS within the raycast budget).
-// RestoreUnseen runs before Scan returns, so leaving radius, death, despawn, a dropped
-// clothing item, a failed LOS, or a spent raycast budget is a restore. SetActive(false)
+// A record stays painted only if the current scan reaffirms it (alive, engine on for
+// vehicles, inside the DYNAMIC query radius, in front of the camera, and LOS within the
+// raycast budget). RestoreUnseen runs before Scan returns, so leaving radius, death,
+// engine off, despawn, a dropped clothing item, a failed LOS, or a spent raycast budget
+// is a restore. SetActive(false)
 // and ClearAll restore the whole set. Tick while inactive drains leftovers if a caller
 // stopped without ClearAll. A deleted entity leaves a null m_Entity; the record is
 // dropped because the mesh is gone. There is no paint path that skips registration.
@@ -30,6 +31,13 @@ static const float LFHELI_FLIR_THERMAL_SCAN_INTERVAL_S = 0.5;
 // exceeds 8 ms. Those cuts live in the lote measurement, not here.
 static const float LFHELI_FLIR_THERMAL_SCAN_RADIUS_M = 1200.0;
 static const float LFHELI_FLIR_THERMAL_FRUSTUM_DOT = -0.1;
+// Inner framing cone: the wide cone above stays ~95 deg at every zoom, so lateral
+// candidates can spend the raycast budget before a centred target. 1.43 is the
+// tan of the diagonal half-angle of a 16:9 frame with a 70-degree vertical FOV; the
+// 15-degree margin covers the camera turning between two scans (30 deg/s over 0.5 s).
+static const float LFHELI_FLIR_THERMAL_INNER_FOV_TAN = 1.43;
+static const float LFHELI_FLIR_THERMAL_INNER_MARGIN_DEG = 15.0;
+static const float LFHELI_FLIR_THERMAL_INNER_MAX_HALF_DEG = 95.0;
 static const float LFHELI_FLIR_THERMAL_RAY_PUSH_M = 4.0;
 static const float LFHELI_FLIR_THERMAL_AIM_HEIGHT_M = 1.0;
 static const int LFHELI_FLIR_THERMAL_MAX_SELECTIONS = 16;
@@ -40,6 +48,16 @@ static const int LFHELI_FLIR_THERMAL_KIND_NONE = 0;
 static const int LFHELI_FLIR_THERMAL_KIND_PLAYER = 1;
 static const int LFHELI_FLIR_THERMAL_KIND_ANIMAL = 2;
 static const int LFHELI_FLIR_THERMAL_KIND_INFECTED = 3;
+static const int LFHELI_FLIR_THERMAL_KIND_VEHICLE = 4;
+// A vehicle is aimed lower than a standing body (plan 2026-08-01-oh1-flir-v1_1, section 2.2).
+static const float LFHELI_FLIR_THERMAL_VEHICLE_AIM_HEIGHT_M = 0.5;
+// Vehicles carry more hiddenSelections than a character (17 on the hatchback), so the
+// 16-selection cap of the living path would cut their last body panel.
+static const int LFHELI_FLIR_THERMAL_VEHICLE_MAX_SELECTIONS = 64;
+// CarScript owns selections 0..8 (lights and dashboard): its lights component rewrites their
+// materials on every state change, so painting them would fight it each scan and restore a
+// stale material afterwards. CarScript.SELECTION_ID_*: scripts\4_world\entities\vehicles\carscript.c:174-182
+static const int LFHELI_FLIR_THERMAL_CAR_FIRST_SELECTION = 9;
 
 class LFHeliFLIRThermalPaintRecord
 {
@@ -47,6 +65,7 @@ class LFHeliFLIRThermalPaintRecord
     ref TStringArray m_OriginalTextures;
     ref TStringArray m_OriginalMaterials;
     int m_SelectionCount;
+    int m_FirstSelection;
     bool m_SeenThisScan;
     bool m_FromHsd;
 
@@ -55,6 +74,7 @@ class LFHeliFLIRThermalPaintRecord
         m_OriginalTextures = new TStringArray;
         m_OriginalMaterials = new TStringArray;
         m_SelectionCount = 0;
+        m_FirstSelection = 0;
         m_SeenThisScan = false;
         m_FromHsd = false;
     }
@@ -69,6 +89,12 @@ class LFHeliFLIRThermalPaint
     protected static ref array<ref LFHeliFLIRThermalPaintRecord> s_Painted;
     protected static ref array<ref LFHeliFLIRThermalPaintRecord> s_Pool;
     protected static ref array<EntityAI> s_ScanEntities;
+    // Lateral candidates (inside the wide cone but outside the zoom-aware inner cone)
+    // deferred to a second pass so the centred target gets its ray first. Reused and
+    // cleared every scan; never reallocated here.
+    protected static ref array<EntityAI> s_DeferredEntities;
+    protected static ref array<int> s_DeferredKinds;
+    protected static ref array<float> s_DeferredDistSq;
     // Clothing slots that cover a character's silhouette, resolved to ids once.
     protected static ref array<int> s_CharacterSlotIds;
     // Characters whose face/hands channel this session overrode. Restore is
@@ -81,6 +107,8 @@ class LFHeliFLIRThermalPaint
     protected static int s_InfSeen;
     protected static int s_AnimSeen;
     protected static int s_AnimPainted;
+    protected static int s_VehSeen;
+    protected static int s_VehPainted;
     protected static int s_FrustumPass;
     protected static int s_RootsPainted;
     protected static int s_RejLos;
@@ -169,6 +197,9 @@ class LFHeliFLIRThermalPaint
         s_Painted = new array<ref LFHeliFLIRThermalPaintRecord>;
         s_Pool = new array<ref LFHeliFLIRThermalPaintRecord>;
         s_ScanEntities = new array<EntityAI>;
+        s_DeferredEntities = new array<EntityAI>;
+        s_DeferredKinds = new array<int>;
+        s_DeferredDistSq = new array<float>;
 
         for (i = 0; i < LFHELI_FLIR_THERMAL_POOL_SIZE; i = i + 1)
         {
@@ -225,11 +256,11 @@ class LFHeliFLIRThermalPaint
         vector fromPos;
         vector targetPos;
         vector toTarget;
-        vector aimPos;
         vector min;
         vector max;
         float distSq;
         float dot;
+        float innerDot;
         float radius;
         float radiusSq;
         float seaMin;
@@ -237,6 +268,7 @@ class LFHeliFLIRThermalPaint
         float dz;
         int objectCount;
         int d;
+        int deferredCount;
         int kind;
         int scanStartMs;
         int scanCostMs;
@@ -247,12 +279,7 @@ class LFHeliFLIRThermalPaint
         string costLine;
         bool isAlive;
         bool isMan;
-        bool losOk;
-        bool budgetHit;
         bool skipProbeEmitted;
-        bool didRefresh;
-        string tex;
-        string mat;
 
         if (!g_Game)
             return;
@@ -302,6 +329,8 @@ class LFHeliFLIRThermalPaint
         s_InfSeen = 0;
         s_AnimSeen = 0;
         s_AnimPainted = 0;
+        s_VehSeen = 0;
+        s_VehPainted = 0;
         s_FrustumPass = 0;
         s_RootsPainted = 0;
         s_RejLos = 0;
@@ -310,6 +339,10 @@ class LFHeliFLIRThermalPaint
         s_PlWithCloth = 0;
         s_MaxLiveDistSq = 0.0;
         s_MaxPaintDistSq = 0.0;
+        s_DeferredEntities.Clear();
+        s_DeferredKinds.Clear();
+        s_DeferredDistSq.Clear();
+        innerDot = ComputeInnerDot();
         skipProbeEmitted = false;
         scanStartMs = g_Game.GetTime();
         MarkAllUnseen();
@@ -321,6 +354,11 @@ class LFHeliFLIRThermalPaint
                 continue;
 
             if (eai == localPlayer)
+                continue;
+
+            // The helicopter this camera rides is a Car with its engine on: never a target
+            // (plan section 2.2, R22-005).
+            if (eai == ignoreObj)
                 continue;
 
             // IsAlive: scripts\3_game\entities\object.c:523
@@ -343,6 +381,8 @@ class LFHeliFLIRThermalPaint
                     kind = LFHELI_FLIR_THERMAL_KIND_INFECTED;
                 else if (eai.IsAnimal())
                     kind = LFHELI_FLIR_THERMAL_KIND_ANIMAL;
+                else if (IsRunningVehicle(eai))
+                    kind = LFHELI_FLIR_THERMAL_KIND_VEHICLE;
             }
 
             if (kind == LFHELI_FLIR_THERMAL_KIND_NONE)
@@ -358,15 +398,22 @@ class LFHeliFLIRThermalPaint
             // vector.DistanceSq: scripts\1_core\proto\enconvert.c:210
             distSq = vector.DistanceSq(camPos, targetPos);
 
-            s_LivingSeen = s_LivingSeen + 1;
-            if (kind == LFHELI_FLIR_THERMAL_KIND_PLAYER)
-                s_MenSeen = s_MenSeen + 1;
-            else if (kind == LFHELI_FLIR_THERMAL_KIND_INFECTED)
-                s_InfSeen = s_InfSeen + 1;
-            else if (kind == LFHELI_FLIR_THERMAL_KIND_ANIMAL)
-                s_AnimSeen = s_AnimSeen + 1;
-            if (distSq > s_MaxLiveDistSq)
-                s_MaxLiveDistSq = distSq;
+            if (kind == LFHELI_FLIR_THERMAL_KIND_VEHICLE)
+            {
+                s_VehSeen = s_VehSeen + 1;
+            }
+            else
+            {
+                s_LivingSeen = s_LivingSeen + 1;
+                if (kind == LFHELI_FLIR_THERMAL_KIND_PLAYER)
+                    s_MenSeen = s_MenSeen + 1;
+                else if (kind == LFHELI_FLIR_THERMAL_KIND_INFECTED)
+                    s_InfSeen = s_InfSeen + 1;
+                else if (kind == LFHELI_FLIR_THERMAL_KIND_ANIMAL)
+                    s_AnimSeen = s_AnimSeen + 1;
+                if (distSq > s_MaxLiveDistSq)
+                    s_MaxLiveDistSq = distSq;
+            }
 
             toTarget = targetPos - camPos;
             // vector.Normalize: scripts\1_core\proto\enconvert.c:153
@@ -381,54 +428,26 @@ class LFHeliFLIRThermalPaint
 
             s_FrustumPass = s_FrustumPass + 1;
 
-            budgetHit = false;
-            if (s_RaycastsThisScan >= LFHELI_FLIR_THERMAL_MAX_RAYCASTS)
-                budgetHit = true;
-
-            if (budgetHit)
+            // Inside the wide cone but outside the zoom-aware inner framing: defer it so
+            // the centred targets of this scan claim the budget first. It still counts
+            // as a frustum pass exactly once, here.
+            if (dot < innerDot)
             {
-                s_RejBudget = s_RejBudget + 1;
-                if (!skipProbeEmitted)
-                {
-                    skipProbeEmitted = true;
-                    EmitReasonProbe("budget", distSq);
-                }
+                s_DeferredEntities.Insert(eai);
+                s_DeferredKinds.Insert(kind);
+                s_DeferredDistSq.Insert(distSq);
                 continue;
             }
 
-            aimPos = targetPos;
-            aimPos[1] = aimPos[1] + LFHELI_FLIR_THERMAL_AIM_HEIGHT_M;
-            s_RaycastsThisScan = s_RaycastsThisScan + 1;
-            losOk = HasLineOfSight(fromPos, aimPos, ignoreObj);
+            ProcessCandidate(eai, kind, distSq, fromPos, ignoreObj, skipProbeEmitted);
+        }
 
-            if (!losOk)
-            {
-                s_RejLos = s_RejLos + 1;
-                if (!skipProbeEmitted)
-                {
-                    skipProbeEmitted = true;
-                    EmitReasonProbe("los", distSq);
-                }
-                continue;
-            }
-
-            ResolveAssets(kind, tex, mat);
-            didRefresh = PaintOrRefresh(eai, tex, mat);
-            if (didRefresh)
-            {
-                if (!skipProbeEmitted)
-                {
-                    skipProbeEmitted = true;
-                    EmitReasonProbe("refresh", distSq);
-                }
-            }
-            s_RootsPainted = s_RootsPainted + 1;
-            if (distSq > s_MaxPaintDistSq)
-                s_MaxPaintDistSq = distSq;
-            if (kind == LFHELI_FLIR_THERMAL_KIND_ANIMAL)
-                s_AnimPainted = s_AnimPainted + 1;
-            if (kind == LFHELI_FLIR_THERMAL_KIND_PLAYER)
-                PaintCharacterSurfaces(eai, tex, mat);
+        // Second pass over the deferred lateral candidates, in query order, while the
+        // raycast budget lasts.
+        deferredCount = s_DeferredEntities.Count();
+        for (d = 0; d < deferredCount; d = d + 1)
+        {
+            ProcessCandidate(s_DeferredEntities[d], s_DeferredKinds[d], s_DeferredDistSq[d], fromPos, ignoreObj, skipProbeEmitted);
         }
 
         RestoreUnseen();
@@ -443,7 +462,8 @@ class LFHeliFLIRThermalPaint
         // scan; qms = SceneGetEntitiesInBox wall time; lms = loop wall time
         // after the query; rejLos/rejBudget/rejFrust = cone members dropped by
         // LOS / spent raycast budget / frustum; plWithCloth = painted players
-        // that had at least one clothing attachment this scan.
+        // that had at least one clothing attachment this scan; veh = running
+        // vehicles inside the radius; vehP = running vehicles that were painted.
         s_ScanCounter = s_ScanCounter + 1;
         if (s_ScanCounter >= 10)
         {
@@ -474,8 +494,154 @@ class LFHeliFLIRThermalPaint
             costLine = costLine + " rejBudget=" + s_RejBudget.ToString();
             costLine = costLine + " rejFrust=" + s_RejFrust.ToString();
             costLine = costLine + " plWithCloth=" + s_PlWithCloth.ToString();
+            costLine = costLine + " veh=" + s_VehSeen.ToString();
+            costLine = costLine + " vehP=" + s_VehPainted.ToString();
             Print(costLine);
         }
+    }
+
+    // Dot threshold of the useful framing for the current zoom. The inner cone narrows
+    // as zoom grows, so candidates far off-axis are deferred instead of spending the
+    // raycast budget ahead of a centred target.
+    // LFHeliFLIRViewZoom: LFHeliFLIRSpike.c:2009 (returns the current zoom step, 1..8).
+    protected static float ComputeInnerDot()
+    {
+        float zoom;
+        float halfDeg;
+        float dot;
+
+        zoom = LFHeliFLIRClientSession.LFHeliFLIRViewZoom();
+        if (zoom <= 0.0)
+            zoom = 1.0;
+        halfDeg = Math.Atan(LFHELI_FLIR_THERMAL_INNER_FOV_TAN / zoom) * Math.RAD2DEG;
+        halfDeg = halfDeg + LFHELI_FLIR_THERMAL_INNER_MARGIN_DEG;
+        if (halfDeg > LFHELI_FLIR_THERMAL_INNER_MAX_HALF_DEG)
+            return LFHELI_FLIR_THERMAL_FRUSTUM_DOT;
+        dot = Math.Cos(halfDeg * Math.DEG2RAD);
+        // A narrower-than-wide cone is impossible by construction, but never let the
+        // inner threshold exclude something the wide cone accepted.
+        if (dot < LFHELI_FLIR_THERMAL_FRUSTUM_DOT)
+            dot = LFHELI_FLIR_THERMAL_FRUSTUM_DOT;
+        return dot;
+    }
+
+    // Per-candidate work once it is inside the wide cone: budget, line of sight, paint
+    // and counters. Called from the inner pass and again for the deferred lateral
+    // candidates, so each candidate runs exactly one of the two calls. skipProbeEmitted
+    // is shared by both passes to keep the one-reason-per-scan probe intact.
+    protected static void ProcessCandidate(EntityAI eai, int kind, float distSq, vector fromPos, Object ignoreObj, inout bool skipProbeEmitted)
+    {
+        vector aimPos;
+        float aimHeight;
+        EntityAI acceptHit;
+        bool budgetHit;
+        bool losOk;
+        bool didRefresh;
+        bool isVehicle;
+        bool vehPainted;
+        string tex;
+        string mat;
+
+        if (!eai)
+            return;
+
+        budgetHit = false;
+        if (s_RaycastsThisScan >= LFHELI_FLIR_THERMAL_MAX_RAYCASTS)
+            budgetHit = true;
+
+        if (budgetHit)
+        {
+            s_RejBudget = s_RejBudget + 1;
+            if (!skipProbeEmitted)
+            {
+                skipProbeEmitted = true;
+                EmitReasonProbe("budget", distSq);
+            }
+            return;
+        }
+
+        isVehicle = false;
+        if (kind == LFHELI_FLIR_THERMAL_KIND_VEHICLE)
+            isVehicle = true;
+
+        // GetPosition: scripts\3_game\entities\object.c:293
+        aimPos = eai.GetPosition();
+        aimHeight = LFHELI_FLIR_THERMAL_AIM_HEIGHT_M;
+        acceptHit = null;
+        if (isVehicle)
+        {
+            aimHeight = LFHELI_FLIR_THERMAL_VEHICLE_AIM_HEIGHT_M;
+            acceptHit = eai;
+        }
+        aimPos[1] = aimPos[1] + aimHeight;
+        s_RaycastsThisScan = s_RaycastsThisScan + 1;
+        losOk = HasLineOfSight(fromPos, aimPos, ignoreObj, acceptHit);
+
+        if (!losOk)
+        {
+            s_RejLos = s_RejLos + 1;
+            if (!skipProbeEmitted)
+            {
+                skipProbeEmitted = true;
+                EmitReasonProbe("los", distSq);
+            }
+            return;
+        }
+
+        ResolveAssets(kind, tex, mat);
+        if (isVehicle)
+        {
+            vehPainted = PaintVehicle(eai, tex, mat);
+            if (vehPainted)
+                s_VehPainted = s_VehPainted + 1;
+            return;
+        }
+        didRefresh = PaintOrRefresh(eai, tex, mat);
+        if (didRefresh)
+        {
+            if (!skipProbeEmitted)
+            {
+                skipProbeEmitted = true;
+                EmitReasonProbe("refresh", distSq);
+            }
+        }
+        s_RootsPainted = s_RootsPainted + 1;
+        if (distSq > s_MaxPaintDistSq)
+            s_MaxPaintDistSq = distSq;
+        if (kind == LFHELI_FLIR_THERMAL_KIND_ANIMAL)
+            s_AnimPainted = s_AnimPainted + 1;
+        if (kind == LFHELI_FLIR_THERMAL_KIND_PLAYER)
+            PaintCharacterSurfaces(eai, tex, mat);
+    }
+
+    // A vehicle counts as a thermal target only while its engine runs. Transport does not
+    // declare EngineIsOn, so Car and Boat are asked separately.
+    // Car.EngineIsOn: scripts\3_game\vehicles\car.c:230
+    // Boat.EngineIsOn: scripts\3_game\vehicles\boat.c:95
+    protected static bool IsRunningVehicle(EntityAI eai)
+    {
+        Car car;
+        Boat boat;
+        LFHeli_Base heli;
+
+        if (!eai)
+            return false;
+        // IsTransport: scripts\3_game\entities\object.c:686
+        if (!eai.IsTransport())
+            return false;
+        // The helicopters of this mod inherit the hatchback hiddenSelections, which their
+        // models do not have (plan section 2.2, R22-004): they cannot be tinted yet, and
+        // painting only their attachments would look wrong.
+        heli = LFHeli_Base.Cast(eai);
+        if (heli)
+            return false;
+        car = Car.Cast(eai);
+        if (car)
+            return car.EngineIsOn();
+        boat = Boat.Cast(eai);
+        if (boat)
+            return boat.EngineIsOn();
+        return false;
     }
 
     protected static void ResolveAssets(int kind, out string tex, out string mat)
@@ -502,7 +668,7 @@ class LFHeliFLIRThermalPaint
         Print(line);
     }
 
-    protected static bool HasLineOfSight(vector fromPos, vector toPos, Object ignoreObj)
+    protected static bool HasLineOfSight(vector fromPos, vector toPos, Object ignoreObj, EntityAI acceptHit)
     {
         Object hitObject;
         vector hitPosition;
@@ -520,8 +686,39 @@ class LFHeliFLIRThermalPaint
         // true = blocker. TERRAIN is included because the scan origin is airborne.
         hit = DayZPhysics.RayCastBullet(fromPos, toPos, mask, ignoreObj, hitObject, hitPosition, hitNormal, hitFraction);
         if (hit)
+        {
+            // The mask includes VEHICLE, so a vehicle's own hull stops the ray before the aim
+            // point: hitting the target itself is a clear line of sight (plan section 2.2, R22-002).
+            if (acceptHit)
+            {
+                if (IsHitOnTarget(hitObject, acceptHit))
+                    return true;
+            }
             return false;
+        }
         return true;
+    }
+
+    // True when the ray stopped on the target or on something attached to it (a door, a wheel).
+    protected static bool IsHitOnTarget(Object hitObj, EntityAI target)
+    {
+        EntityAI hitEai;
+        EntityAI root;
+
+        if (!hitObj)
+            return false;
+        if (!target)
+            return false;
+        if (hitObj == target)
+            return true;
+        hitEai = EntityAI.Cast(hitObj);
+        if (!hitEai)
+            return false;
+        // GetHierarchyRoot: scripts\3_game\entities\entityai.c:879
+        root = hitEai.GetHierarchyRoot();
+        if (root == target)
+            return true;
+        return false;
     }
 
     // A character is painted SLOT BY SLOT, not by walking its attachments.
@@ -612,19 +809,21 @@ class LFHeliFLIRThermalPaint
         if (!lifespan)
             return;
 
+        // Repaint every scan, not only on first entry: vanilla reapplies the
+        // face on each player variable sync, so a one-shot paint leaves the
+        // body hot and the face cold. The list only tracks who needs restoring.
         idx = s_FacePainted.Find(man);
-        if (idx != -1)
-            return;
+        if (idx == -1)
+            s_FacePainted.Insert(man);
 
-        s_FacePainted.Insert(man);
         man.SetFaceTexture(tex);
         man.SetFaceMaterial(mat);
     }
 
     // Called from ClearAll (full drain) and from the unseen sweep for men not
-    // reaffirmed this scan. A man who stays painted is not touched every 0.5 s.
-    // Restore is SynchBeardVisual(player, GetLifeSpanState()) — the same path
-    // the client uses for remote beard (playerbase.c:5892-5896, 6846-6849).
+    // reaffirmed this scan. An alive man restores with SynchBeardVisual(player,
+    // GetLifeSpanState()); a dead one uses LFHeliRestoreFace because
+    // SynchBeardVisual returns early for a corpse and would leave it painted.
     protected static void RestoreFaces()
     {
         int i;
@@ -647,7 +846,14 @@ class LFHeliFLIRThermalPaint
                 {
                     lifespan = PluginLifespan.GetInstance();
                     if (lifespan)
-                        lifespan.SynchBeardVisual(pb, pb.GetLifeSpanState());
+                    {
+                        // SynchBeardVisual returns early for a dead player, which
+                        // would leave the corpse painted; restore its face directly.
+                        if (pb.IsAlive())
+                            lifespan.SynchBeardVisual(pb, pb.GetLifeSpanState());
+                        else
+                            lifespan.LFHeliRestoreFace(pb);
+                    }
                 }
             }
             s_FacePainted.Remove(i);
@@ -739,6 +945,115 @@ class LFHeliFLIRThermalPaint
         return false;
     }
 
+    // A running vehicle: its body and every attachment that declares hiddenSelections (doors,
+    // hood and trunk are separate entities). Returns true when the body holds a record.
+    protected static bool PaintVehicle(EntityAI veh, string tex, string mat)
+    {
+        GameInventory inv;
+        EntityAI att;
+        Car car;
+        int first;
+        int count;
+        int a;
+        bool painted;
+
+        if (!veh)
+            return false;
+
+        first = 0;
+        car = Car.Cast(veh);
+        if (car)
+            first = LFHELI_FLIR_THERMAL_CAR_FIRST_SELECTION;
+        painted = PaintOrRefreshVehiclePart(veh, tex, mat, first);
+
+        // GetInventory: scripts\3_game\entities\entityai.c:1884
+        inv = veh.GetInventory();
+        if (!inv)
+            return painted;
+        // AttachmentCount / GetAttachmentFromIndex: scripts\3_game\systems\inventory\inventory.c:205,220
+        count = inv.AttachmentCount();
+        for (a = 0; a < count; a = a + 1)
+        {
+            att = inv.GetAttachmentFromIndex(a);
+            if (!att)
+                continue;
+            PaintOrRefreshVehiclePart(att, tex, mat, 0);
+        }
+        return painted;
+    }
+
+    // Vehicle rules, kept apart from PaintOrRefresh so the living path stays untouched: the
+    // real hiddenSelections count (no 16 cap), no fallback (an entity without hiddenSelections
+    // is not painted and takes no record), and selections below firstSelection left alone.
+    // Returns true when the entity holds a record after the call.
+    protected static bool PaintOrRefreshVehiclePart(EntityAI target, string tex, string mat, int firstSelection)
+    {
+        LFHeliFLIRThermalPaintRecord rec;
+        HiddenSelectionsData hsd;
+        int selCount;
+        int i;
+        string oldTex;
+        string oldMat;
+
+        if (!target)
+            return false;
+
+        rec = FindRecord(target);
+        if (rec)
+        {
+            rec.m_SeenThisScan = true;
+            selCount = rec.m_SelectionCount;
+            for (i = rec.m_FirstSelection; i < selCount; i = i + 1)
+            {
+                oldTex = target.GetObjectTexture(i);
+                oldMat = target.GetObjectMaterial(i);
+                if (oldTex != tex)
+                    target.SetObjectTexture(i, tex);
+                if (oldMat != mat)
+                    target.SetObjectMaterial(i, mat);
+            }
+            return true;
+        }
+
+        selCount = 0;
+        // GetHiddenSelectionsData: scripts\3_game\entities\entityai.c:2786
+        hsd = target.GetHiddenSelectionsData();
+        if (hsd)
+        {
+            if (hsd.m_HiddenSelections)
+                selCount = hsd.m_HiddenSelections.Count();
+        }
+        if (selCount > LFHELI_FLIR_THERMAL_VEHICLE_MAX_SELECTIONS)
+            selCount = LFHELI_FLIR_THERMAL_VEHICLE_MAX_SELECTIONS;
+        if (selCount <= firstSelection)
+            return false;
+
+        rec = AcquireRecord();
+        if (!rec)
+            return false;
+
+        rec.m_Entity = target;
+        rec.m_SeenThisScan = true;
+        rec.m_OriginalTextures.Clear();
+        rec.m_OriginalMaterials.Clear();
+        rec.m_SelectionCount = selCount;
+        rec.m_FirstSelection = firstSelection;
+        rec.m_FromHsd = true;
+
+        for (i = firstSelection; i < selCount; i = i + 1)
+        {
+            oldTex = target.GetObjectTexture(i);
+            oldMat = target.GetObjectMaterial(i);
+            rec.m_OriginalTextures.Insert(oldTex);
+            rec.m_OriginalMaterials.Insert(oldMat);
+            target.SetObjectTexture(i, tex);
+            target.SetObjectMaterial(i, mat);
+        }
+
+        s_Painted.Insert(rec);
+        return true;
+    }
+
     protected static void MarkAllUnseen()
     {
         int i;
@@ -788,8 +1103,8 @@ class LFHeliFLIRThermalPaint
 
     // After the record sweep: restore face/hands only for men whose root was
     // not reaffirmed this scan. FindRecord is null for those because RestoreUnseen
-    // already dropped the unseen records. Restore is SynchBeardVisual, same as
-    // RestoreFaces.
+    // already dropped the unseen records. Alive/dead restore split is the same
+    // as RestoreFaces.
     protected static void RestoreUnseenFaces()
     {
         int i;
@@ -828,7 +1143,14 @@ class LFHeliFLIRThermalPaint
                 {
                     lifespan = PluginLifespan.GetInstance();
                     if (lifespan)
-                        lifespan.SynchBeardVisual(pb, pb.GetLifeSpanState());
+                    {
+                        // SynchBeardVisual returns early for a dead player, which
+                        // would leave the corpse painted; restore its face directly.
+                        if (pb.IsAlive())
+                            lifespan.SynchBeardVisual(pb, pb.GetLifeSpanState());
+                        else
+                            lifespan.LFHeliRestoreFace(pb);
+                    }
                 }
             }
             s_FacePainted.Remove(i);
@@ -839,6 +1161,8 @@ class LFHeliFLIRThermalPaint
     {
         EntityAI target;
         int i;
+        int first;
+        int slot;
         int selCount;
         int texCount;
         int matCount;
@@ -853,6 +1177,7 @@ class LFHeliFLIRThermalPaint
             return;
 
         selCount = rec.m_SelectionCount;
+        first = rec.m_FirstSelection;
         texCount = 0;
         matCount = 0;
         if (rec.m_OriginalTextures)
@@ -860,14 +1185,16 @@ class LFHeliFLIRThermalPaint
         if (rec.m_OriginalMaterials)
             matCount = rec.m_OriginalMaterials.Count();
 
-        for (i = 0; i < selCount; i = i + 1)
+        for (i = first; i < selCount; i = i + 1)
         {
+            // The saved arrays start at the first painted selection.
+            slot = i - first;
             oldTex = "";
             oldMat = "";
-            if (i < texCount)
-                oldTex = rec.m_OriginalTextures.Get(i);
-            if (i < matCount)
-                oldMat = rec.m_OriginalMaterials.Get(i);
+            if (slot < texCount)
+                oldTex = rec.m_OriginalTextures.Get(slot);
+            if (slot < matCount)
+                oldMat = rec.m_OriginalMaterials.Get(slot);
             target.SetObjectTexture(i, oldTex);
             target.SetObjectMaterial(i, oldMat);
         }
@@ -916,6 +1243,7 @@ class LFHeliFLIRThermalPaint
 
         rec.m_Entity = null;
         rec.m_SelectionCount = 0;
+        rec.m_FirstSelection = 0;
         rec.m_SeenThisScan = false;
         rec.m_FromHsd = false;
         if (rec.m_OriginalTextures)

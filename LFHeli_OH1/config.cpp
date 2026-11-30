@@ -103,6 +103,9 @@ class CfgVehicles
         // 2026-08-12 recentre (LFHeliSnapshot.c).
         lfheliAglOriginShiftM = 1.295445;
         lfheliHasFlir = 1;
+        // Model-space nose and tail points that define the pipper boresight line.
+        lfheliPipperNoseMS[] = {0.000000, 0.382961, 5.826049};
+        lfheliPipperTailMS[] = {0.000000, 0.467961, -2.248951};
         // Layer 4 - every attachment slot the airframe owns, enumerated. The
         // working control does exactly this: Tyson89-Landrover\config.cpp:727-743
         // lists its 14 slots with `=`, vitals included, instead of leaning on the
@@ -220,36 +223,6 @@ class CfgVehicles
                 initPhase = 0.5;
             };
         };
-    };
-
-    // DIAGNOSTIC cell: paired with the placeholder, isolates the OH-1 model
-    // while retaining the inherited wheel slots and mounting no wheels.
-    class LFHeli_OH1_S : LFHeli_OH1
-    {
-        scope = 2;
-        displayName = "LFHeli OH-1 [S: slots]";
-        attachments[] =
-        {
-            "CarBattery",
-            "Reflector_1_1",
-            "Reflector_2_1",
-            "CarRadiator",
-            "SparkPlug",
-            "LFHeli_door_1",
-            "LFHeli_door_2",
-            "NivaWheel_1_1",
-            "NivaWheel_1_2",
-            "NivaWheel_2_1",
-            "NivaWheel_2_2",
-            "NivaWheel_Spare_1"
-        };
-    };
-
-    // DIAGNOSTIC cell: paired with LFHeli_OH1_S, isolates mounted wheels.
-    class LFHeli_OH1_W : LFHeli_OH1_S
-    {
-        scope = 2;
-        displayName = "LFHeli OH-1 [W: ruedas]";
     };
 
     // Layer 3 - the doors as items. Each one is its own model, droppable on the

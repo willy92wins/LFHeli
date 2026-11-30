@@ -36,19 +36,22 @@ class ActionLFHeliOpenDoor : ActionInteractBase
         LFHeli_Base heli;
         if (!Class.CastTo(heli, action_data.m_Target.GetObject()))
         {
-            Print("[LFHELI-DOORPH] noop side=S action=open idx=-1");
+            if (LFHeliHUD.FlightProbesEnabled())
+                Print("[LFHELI-DOORPH] noop side=S action=open idx=-1");
             return;
         }
         int idx = heli.GetNearestDoorIndex(action_data.m_Player);
         if (idx == -1)
         {
-            Print("[LFHELI-DOORPH] noop side=S action=open idx=-1");
+            if (LFHeliHUD.FlightProbesEnabled())
+                Print("[LFHELI-DOORPH] noop side=S action=open idx=-1");
             return;
         }
         heli.ProbeDoorPhaseServer(idx);
         if (heli.IsDoorOpen(idx))
         {
-            Print("[LFHELI-DOORPH] noop side=S action=open idx=" + idx.ToString());
+            if (LFHeliHUD.FlightProbesEnabled())
+                Print("[LFHELI-DOORPH] noop side=S action=open idx=" + idx.ToString());
             return;
         }
         heli.SetDoorOpen(idx, true);
@@ -89,19 +92,22 @@ class ActionLFHeliCloseDoor : ActionInteractBase
         LFHeli_Base heli;
         if (!Class.CastTo(heli, action_data.m_Target.GetObject()))
         {
-            Print("[LFHELI-DOORPH] noop side=S action=close idx=-1");
+            if (LFHeliHUD.FlightProbesEnabled())
+                Print("[LFHELI-DOORPH] noop side=S action=close idx=-1");
             return;
         }
         int idx = heli.GetNearestDoorIndex(action_data.m_Player);
         if (idx == -1)
         {
-            Print("[LFHELI-DOORPH] noop side=S action=close idx=-1");
+            if (LFHeliHUD.FlightProbesEnabled())
+                Print("[LFHELI-DOORPH] noop side=S action=close idx=-1");
             return;
         }
         heli.ProbeDoorPhaseServer(idx);
         if (!heli.IsDoorOpen(idx))
         {
-            Print("[LFHELI-DOORPH] noop side=S action=close idx=" + idx.ToString());
+            if (LFHeliHUD.FlightProbesEnabled())
+                Print("[LFHELI-DOORPH] noop side=S action=close idx=" + idx.ToString());
             return;
         }
         heli.SetDoorOpen(idx, false);

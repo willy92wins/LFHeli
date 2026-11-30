@@ -127,8 +127,10 @@ class LFHeliTuningData
     float CollectiveReleaseDecayTauS;       // released collective decay time constant (s)
     int   AutoHoverPitchAxis;                // 0 = attitude hold, 1 = legacy velocity braking
 
-    // FLIR pan knobs (schema v10). Client FLIR session reads the same defaults;
-    // live profile values are adopted when the JSON is present (local dual-process).
+    // FLIR pan knobs (schema v10). The authority sends its values to the client in
+    // the enter-result RPC: the live profile ones, or the constants above when it has
+    // no tuning loaded. The client starts from those same constants and adopts each
+    // value it receives.
     float FlirPanYawLimitDeg;        // +/- yaw offset from heli nose (deg)
     float FlirPanPitchLimitDeg;      // +/- pitch offset from heli attitude (deg)
     float FlirPanSpeedDegS;          // WASD pan rate (deg/s)
@@ -145,6 +147,16 @@ class LFHeliTuningData
     [NonSerialized()] float m_CollectiveReleaseKPerSec;
     [NonSerialized()] float m_StabInvMargin;
     [NonSerialized()] bool  m_ValidationAdjusted;
+    // True when this instance is the defaults-in-memory fallback of an unreadable
+    // file, with the loader's error text: a cached fallback must keep saying so.
+    [NonSerialized()] bool  m_LoadFallback;
+    [NonSerialized()] string m_LoadFallbackErr;
+
+    // Non-DIAG load cache: one validated instance per class for the whole
+    // session, so N helis of a class read and validate the JSON once. The
+    // server restart is the intended invalidation; DIAG builds keep reloading
+    // per spawn so a hand-edit is picked up without a rebuild.
+    protected static ref map<string, ref LFHeliTuningData> s_LoadedByClass;
 
     void LFHeliTuningData()
     {
@@ -339,6 +351,21 @@ class LFHeliTuningData
         FlirPanPitchLimitDeg = ClampMinValue("FlirPanPitchLimitDeg", FlirPanPitchLimitDeg, 1.0, FLIR_PAN_PITCH_LIMIT_DEG);
         FlirPanSpeedDegS = ClampMinValue("FlirPanSpeedDegS", FlirPanSpeedDegS, 1.0, FLIR_PAN_SPEED_DEG_S);
 
+        // Hard caps for the pan cone: 90 deg of pitch makes the camera direction
+        // collinear with the up vector of the heli that the camera matrix uses, and it degenerates.
+        if (FlirPanYawLimitDeg > 180.0)
+        {
+            FlirPanYawLimitDeg = 180.0;
+            m_ValidationAdjusted = true;
+            DbgLog("clamp FlirPanYawLimitDeg -> " + FlirPanYawLimitDeg.ToString());
+        }
+        if (FlirPanPitchLimitDeg > 89.0)
+        {
+            FlirPanPitchLimitDeg = 89.0;
+            m_ValidationAdjusted = true;
+            DbgLog("clamp FlirPanPitchLimitDeg -> " + FlirPanPitchLimitDeg.ToString());
+        }
+
         StabAttenMax = ClampRangeValue("StabAttenMax", StabAttenMax, 0.0, 1.0, 0.85);
         StabRateMaxDegS = ClampMinValue("StabRateMaxDegS", StabRateMaxDegS, 0.0, 45.0);
         CyclicRateMaxDegS = ClampMinValue("CyclicRateMaxDegS", CyclicRateMaxDegS, 0.0, 38.0);
@@ -475,6 +502,19 @@ class LFHeliTuningData
         return Math.Pow(Math.EULER, -1.0 / tau);
     }
 
+    // Emit the unconditional per-class tuning-load marker. Shared by the cached
+    // and the freshly loaded paths so the text stays byte-identical: the offline
+    // batch runner parses it to confirm which tuning each heli loaded. "loaded"
+    // means the file was read (or created on first run); "fallback" means it was
+    // not, so the tuning in force is not the one in the JSON.
+    protected static void PrintLoadMarker(string classname, LFHeliTuningData data)
+    {
+        if (data.m_LoadFallback)
+            Print(string.Format("[LFHELI-TUNING] fallback %1 reason=unreadable file kept, defaults in memory: %2", classname, data.m_LoadFallbackErr));
+        else
+            Print(string.Format("[LFHELI-TUNING] loaded %1 v%2 SpikeStartDelayS=%3", classname, data.ConfigVersion, data.SpikeStartDelayS));
+    }
+
     // Load $profile:LFHeli\<classname>.json, creating it from defaults when
     // absent and migrating it forward when its ConfigVersion is older. Never
     // throws on a parse error: falls back to defaults so a bad hand-edit cannot
@@ -483,6 +523,16 @@ class LFHeliTuningData
     // fields receive defaults (R21-F1).
     static LFHeliTuningData LoadOrCreate(string classname)
     {
+#ifndef DIAG
+        // Same class already loaded this session: reuse the validated instance
+        // instead of re-reading the file, but keep the marker unconditional.
+        if (s_LoadedByClass && s_LoadedByClass.Contains(classname))
+        {
+            LFHeliTuningData cached = s_LoadedByClass.Get(classname);
+            PrintLoadMarker(classname, cached);
+            return cached;
+        }
+#endif
         LFHeliTuningData data = new LFHeliTuningData();   // defaults pre-loaded
         string path = PROFILE_DIR + "\\" + classname + ".json";
         string backupV4Path = path + ".v4.bak";
@@ -675,11 +725,22 @@ class LFHeliTuningData
         // "fallback" means it was not, so the tuning in force is not the one in
         // the JSON. The happy path is otherwise silent.
         if (unreadable)
-            Print(string.Format("[LFHELI-TUNING] fallback %1 reason=unreadable file kept, defaults in memory: %2", classname, err));
-        else
-            Print(string.Format("[LFHELI-TUNING] loaded %1 v%2 SpikeStartDelayS=%3", classname, data.ConfigVersion, data.SpikeStartDelayS));
+        {
+            data.m_LoadFallback = true;
+            data.m_LoadFallbackErr = err;
+        }
+        PrintLoadMarker(classname, data);
 
         data.Precompute();
+#ifndef DIAG
+        // Cache the validated instance so later spawns of this class skip the
+        // read, migration and validation above. A fallback is cached too: every
+        // heli of the class flies the same tuning for the session, and the marker
+        // keeps saying "fallback" for it.
+        if (!s_LoadedByClass)
+            s_LoadedByClass = new map<string, ref LFHeliTuningData>();
+        s_LoadedByClass.Set(classname, data);
+#endif
         return data;
     }
 };

@@ -28,7 +28,9 @@ modded class MissionServer
     override void OnUpdate(float timeslice)
     {
         super.OnUpdate(timeslice);
+#ifdef DIAG
         LFHeliFLIRAutotestServer.OnMissionUpdate();
+#endif
     }
 
 #ifdef DIAG
@@ -227,8 +229,8 @@ modded class MissionGameplay
         super.OnUpdate(timeslice);
         LFHeliFLIRClientSession.TickClient(timeslice);
         LFHeliFLIRThermalPaint.Tick(timeslice);
-        LFHeliFLIRAutotestClient.OnMissionUpdate(timeslice);
 #ifdef DIAG
+        LFHeliFLIRAutotestClient.OnMissionUpdate(timeslice);
         LFHeliScriptedPilot.OnMissionUpdate(timeslice);
 #endif
 
