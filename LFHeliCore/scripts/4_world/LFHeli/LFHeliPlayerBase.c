@@ -31,6 +31,7 @@ modded class PlayerBase
     protected bool m_LFHeliInputExcludeActive;
     protected bool m_LFHeliFLIRSkipOnSelectPlayer;
 
+#ifdef DIAG
     // Test-only auto-get-in (celda COM/pivot 2026-08-12). Runtime-gated by the
     // -lfheliAutoGetIn CLI param: retail clients never pass it. Placement is
     // server-authoritative and its receiver is additionally compiled only for
@@ -226,6 +227,7 @@ modded class PlayerBase
         rpc.Write(componentIndex);
         rpc.Send(this, LFHELI_RPC_AUTOGETIN_PLACE_REQUEST, true, null);
     }
+#endif
 
 #ifdef SERVER
 #ifdef DIAG
@@ -250,10 +252,16 @@ modded class PlayerBase
         vector afterPos;
         int selectionIndex;
         bool hasDoorPoint = false;
+        string value;
 
         if (!GetGame().IsDedicatedServer())
         {
             LFHeliAutoGetInRejectPlace("not_dedicated");
+            return;
+        }
+        if (!GetGame().CommandlineGetParam("lfheliCellSpawn", value))
+        {
+            LFHeliAutoGetInRejectPlace("not_armed");
             return;
         }
         if (m_LFHeliAutoGetInServerPlaced)
@@ -348,6 +356,7 @@ modded class PlayerBase
 #endif
 #endif
 
+#ifdef DIAG
     protected void LFHeliAutoGetInTick()
     {
         int i;
@@ -531,6 +540,7 @@ modded class PlayerBase
 
         GetGame().GetCallQueue(CALL_CATEGORY_SYSTEM).CallLater(LFHeliAutoGetInTick, 2000, false);
     }
+#endif
 #ifdef DIAG
     protected ref ActionTarget m_LFHeliScriptedGetOutTarget;
     protected LFHeli_Base m_LFHeliScriptedGetOutHeli;
@@ -663,7 +673,9 @@ modded class PlayerBase
         Print("[LFHELI-FLIR-F0] OnSelectPlayer super path (repossess)");
         super.OnSelectPlayer();
 
+#ifdef DIAG
         LFHeliAutoGetInStart();
+#endif
 
         person = "1pp";
         if (IsInThirdPerson())

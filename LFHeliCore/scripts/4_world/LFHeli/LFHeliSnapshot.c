@@ -6,9 +6,11 @@
 // GetPosition / GetVelocity / AGL reads, avoiding the RFFS double-GetAGL bug).
 // Allocated once in the ctor; Fill() never allocates (ENF-R8).
 //
-// AGL is derived without a raycast (SC-013) from SurfaceY + GetWaterDepth,
-// composed exactly as MH6 GetHeightAboveGround (MH6_flightmodel.c:589-597):
-// over water the water surface replaces the seabed as the ground reference.
+// AGL is derived without a raycast (SC-013) from SurfaceY + GetWaterDepth.
+// The water surface is only used as the ground reference while the sample
+// point is already submerged; in flight over water the AGL is measured against
+// the seabed. That is a known limitation (audit K-31): changing it waits for an
+// in-game measurement of what SurfaceY returns over the sea and over rivers.
 // ============================================================================
 
 class LFHeliSnapshot
@@ -45,9 +47,12 @@ class LFHeliSnapshot
     float m_AglOriginShiftM = AGL_ORIGIN_SHIFT_DEFAULT_M;
 
     // AGL without a raycast (SC-013). Terrain height from SurfaceY(x,z)
-    // (game.c:1162); when the point is submerged (GetWaterDepth > 0, game.c:1183)
-    // the water surface (pos.y + depth) is used as the ground reference instead
-    // of the seabed. Mirrors MH6 GetHeightAboveGround (MH6_flightmodel.c:589-597).
+    // (game.c:1176). GetWaterDepth(pos) (game.c:1198) is positive only when the
+    // point is already below the surface, so the water surface (pos.y + depth)
+    // replaces the seabed as the ground reference only while submerged; in
+    // flight over water the AGL is measured against the seabed. That is a known
+    // limitation (audit K-31): changing it waits for an in-game measurement of
+    // what SurfaceY returns over the sea and over rivers.
     float ComputeAGL(vector pos)
     {
         float surfaceY = GetGame().SurfaceY(pos[0], pos[2]);

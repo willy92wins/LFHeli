@@ -28,6 +28,7 @@
 // reads the server tuning (which is null on the client).
 // ============================================================================
 
+#ifdef DIAG
 class LFHeliSpike
 {
     // Placement + control constants (code constants, not per-server JSON knobs).
@@ -445,3 +446,4 @@ class LFHeliSpike
         Print(msg);
     }
 }
+#endif
