@@ -108,8 +108,10 @@ class LFHeli_Base extends CarScript
     static const int COLLECTIVE_LEVEL_NEUTRAL = 10;
     static const int COLLECTIVE_LEVEL_MAX = 20;
 
+#ifdef DIAG
     // Consecutive invalid-dt ticks tolerated before an active spike is aborted (R21-013).
     static const int DT_INVALID_BUDGET = 20;
+#endif
 
     // D3-1 touchdown contact path. Freshness is shorter than the hold so a
     // single graze cannot arm the counter; the AGL ceiling covers the measured
@@ -231,6 +233,9 @@ class LFHeli_Base extends CarScript
     static const float ROTOR_BLUR_SWAP_SPIN = 0.25;   // spin fraction at which blur takes over
     protected bool m_RotorBlurSwap;     // cached lfheliRotorBlurSwap (both sides, EEInit)
     protected bool m_HasFlir;           // cached lfheliHasFlir (both sides, EEInit)
+    protected bool m_HasPipper;         // cached lfheliPipper*MS pair (both sides, EEInit)
+    protected vector m_PipperNoseMS;    // model-space pipper boresight nose point
+    protected vector m_PipperTailMS;    // model-space pipper boresight tail point
     protected bool m_HasCrewSeatCount;  // cached lfheliCrewSeatCount (both sides, EEInit)
 
     // The HH-60G client frame probe uses persistent scalars to avoid per-frame allocations.
@@ -243,7 +248,9 @@ class LFHeli_Base extends CarScript
     protected ref LFHeliSnapshot   m_Snap;
     protected ref LFHeliInputs     m_Inputs;
     protected ref LFHeliTargets    m_Targets;
+#ifdef DIAG
     protected ref LFHeliSpike      m_Spike;
+#endif
 
     // Server-side scratch.
     protected float m_SyncAccum;          // sync-throttle accumulator (keeps its remainder)
@@ -416,6 +423,18 @@ class LFHeli_Base extends CarScript
     protected int  m_TuningGen;      // server generation; client generation of the last PUSH
     protected float m_HandshakeRetryAccum;   // client retry timer until the tuning PUSH arrives
 
+    // m_StoreCrashed carries the sidecar flag (LFHeliCrashStore) from AfterStoreLoad
+    // to RestoreCrashedFromStorage. The trailing OnStore stream block is retired:
+    // J showed CanRead() stays true after a t3 save and a Read corrupts EntityAI.
+    protected bool m_StoreCrashed;
+    // Bounded retry for sidecar write/read while GetPersistentID is still the
+    // vanilla zero sentinel (0,0,0,0). OnStoreSave also calls WriteFor; when the
+    // id exists that save writes, the retry covers a close with no save first.
+    static const int CRASH_STORE_MAX_RETRIES = 20;
+    static const int CRASH_STORE_RETRY_DELAY_MS = 500;
+    protected int m_CrashStoreWriteRetries;
+    protected int m_CrashStoreReadRetries;
+
     void LFHeli_Base()
     {
         string probeCliValue;
@@ -471,7 +490,9 @@ class LFHeli_Base extends CarScript
         m_Snap = new LFHeliSnapshot();
         m_Inputs = new LFHeliInputs();
         m_Targets = new LFHeliTargets();
+#ifdef DIAG
         m_Spike = new LFHeliSpike();
+#endif
 
         m_SyncAccum = 0;
         m_SyncFlightCadenceLast = false;
@@ -607,6 +628,9 @@ class LFHeli_Base extends CarScript
         m_RotorVisSpin = 0;
         m_RotorVisKPerSec = Math.Pow(Math.EULER, -1.0 / ROTOR_VIS_SPOOL_TAU);
         m_RotorBlurSwap = false;
+        m_StoreCrashed = false;
+        m_CrashStoreWriteRetries = 0;
+        m_CrashStoreReadRetries = 0;
     }
 
     override void EEInit()
@@ -630,8 +654,28 @@ class LFHeli_Base extends CarScript
         if (m_Snap && ConfigIsExisting("lfheliAglOriginShiftM"))
             m_Snap.m_AglOriginShiftM = ConfigGetFloat("lfheliAglOriginShiftM");
         m_HasFlir = ConfigIsExisting("lfheliHasFlir") && ConfigGetInt("lfheliHasFlir") > 0;
+
+        // Pipper boresight: both model-space points must be declared, each with
+        // exactly 3 floats. Anything else leaves m_HasPipper false and the HUD
+        // draws no pipper and casts no ray for this airframe.
+        m_HasPipper = false;
+        if (ConfigIsExisting("lfheliPipperNoseMS") && ConfigIsExisting("lfheliPipperTailMS"))
+        {
+            TFloatArray noseMS = new TFloatArray;
+            TFloatArray tailMS = new TFloatArray;
+            ConfigGetFloatArray("lfheliPipperNoseMS", noseMS);
+            ConfigGetFloatArray("lfheliPipperTailMS", tailMS);
+            if (noseMS.Count() == 3 && tailMS.Count() == 3)
+            {
+                m_PipperNoseMS = Vector(noseMS[0], noseMS[1], noseMS[2]);
+                m_PipperTailMS = Vector(tailMS[0], tailMS[1], tailMS[2]);
+                m_HasPipper = true;
+            }
+        }
+
         m_HasCrewSeatCount = ConfigIsExisting("lfheliCrewSeatCount");
 
+#ifdef DIAG
         // The HH-60G get-in probe runs once on the authority after model initialization.
         if (GetGame().IsServer() && ConfigIsExisting("lfheliCrewSeatCount"))
         {
@@ -650,6 +694,7 @@ class LFHeli_Base extends CarScript
         {
             GetGame().GetCallQueue(CALL_CATEGORY_SYSTEM).CallLater(LFHeliDumpTextureState, 2200, false);
         }
+#endif
 
         // JSON tuning + physics are server-only (SC-015). Vanilla vehicles use
         // this same IsServer gate in EEInit (offroadhatchback.c:40).
@@ -658,6 +703,7 @@ class LFHeli_Base extends CarScript
             m_Tuning = LFHeliTuningData.LoadOrCreate(GetType());
             m_Inputs.Reset();
             // m_RotorSpoolKPerSec is set in the ctor (both sides, audit Finding 1).
+#ifdef DIAG
             if (m_Tuning.SpikeMode == 1)
             {
                 m_Spike.Arm(GetGame().GetTickTime() + m_Tuning.SpikeStartDelayS);
@@ -671,8 +717,14 @@ class LFHeli_Base extends CarScript
                 GetGame().GetCallQueue(CALL_CATEGORY_SYSTEM).CallLater(TrySpikeStart, spikeDelayMs, false);   // game.c:1525, tools.c:61
                 DbgLog("TrySpikeStart scheduled delay_ms=" + spikeDelayMs.ToString());
             }
+#endif
             DbgLog("EEInit server: tuning loaded, SpikeMode=" + m_Tuning.SpikeMode.ToString());
             Print("[LFHELI-BOOT] t=" + GetGame().GetTickTime().ToString() + " type=" + GetType() + " pos=" + GetPosition().ToString() + " agl=" + m_Snap.ComputeAGL(GetPosition()).ToString() + " v=" + GetVelocity(this).Length().ToString());
+#ifdef DIAG
+            // J hook: $profile:LFHeli\force_crash is consumed once and fires
+            // CrashTransition() (emits [LFHELI-CRASH]). A 100 m drop does not.
+            GetGame().GetCallQueue(CALL_CATEGORY_SYSTEM).CallLater(TryDiagForceCrash, 800, false);
+#endif
 
             // Auto-condition the dev placeholder on spawn (parts + fluids via OnDebugSpawn).
             // A short delay lets the inventory settle before CreateInInventory (game.c:1525).
@@ -688,6 +740,7 @@ class LFHeli_Base extends CarScript
         }
     }
 
+#ifdef DIAG
     // HH-60G get-in mappings are captured once without changing vehicle state.
     protected void DumpGetInProbe()
     {
@@ -764,6 +817,41 @@ class LFHeli_Base extends CarScript
             pointLine = pointLine + " ws=" + ModelToWorld(GetMemoryPointPos(pointName)).ToString();
         Print(pointLine);
     }
+#endif
+
+    // Persist CRASHED on a profile sidecar, not on the entity stream.
+    // Engine signature: _vanilla_130\3_game\entities\entityai.c:2910.
+    override void OnStoreSave(ParamsWriteContext ctx)
+    {
+        super.OnStoreSave(ctx);
+        if (!GetGame().IsServer())
+            return;
+        LFHeliCrashStore.WriteFor(this, m_State == LFHeliState.CRASHED);
+    }
+
+    // Super only: do not Read past EntityAI's stream (J t3->p4 / storefix:
+    // CanRead stays true, a magic Read corrupts scripted variables).
+    // Engine signature: _vanilla_130\3_game\entities\entityai.c:2978.
+    override bool OnStoreLoad(ParamsReadContext ctx, int version)
+    {
+        if (!super.OnStoreLoad(ctx, version))
+            return false;
+        m_StoreCrashed = false;
+        return true;
+    }
+
+    // Silent server-side CRASHED restore for storage loads. Avoids CrashTransition(),
+    // which emits a live [LFHELI-CRASH] bench marker and cancels active sessions.
+    protected void RestoreCrashedFromStorage()
+    {
+        m_RotorSpin = 0;
+        InvalidateAuthChannel();
+        m_EngineOnSync = false;
+        SetHeliState(LFHeliState.CRASHED, true);
+        if (EngineIsOn())
+            EngineStop();
+        Print("[LFHELI-STORE] restored state=CRASHED");
+    }
 
     // Storage restores animation phases natively. Adopt those phases only after every
     // attachment is loaded, then publish matching action state without changing the
@@ -819,7 +907,35 @@ class LFHeli_Base extends CarScript
 
         m_Door1AnimShown = m_Door1Open;
         m_Door2AnimShown = m_Door2Open;
+        if (LFHeliCrashStore.ReadCrashed(this))
+            m_StoreCrashed = true;
+        if (m_StoreCrashed || IsRuined())
+        {
+            RestoreCrashedFromStorage();
+            m_StoreCrashed = false;
+        }
+        else if (!LFHeliCrashStore.HasPersistentId(this))
+        {
+            // Id still zero: ReadCrashed rejected it above. Retry the read
+            // until the id is assigned (bounded by RetryCrashStoreRead).
+            m_CrashStoreReadRetries = 0;
+            GetGame().GetCallQueue(CALL_CATEGORY_SYSTEM).CallLater(RetryCrashStoreRead, CRASH_STORE_RETRY_DELAY_MS, false);
+        }
         SetSynchDirty();
+    }
+
+#ifdef DIAG
+    // DIAG / J: one-shot force CRASHED. Create $profile:LFHeli\force_crash;
+    // the first server-side hull that wakes consumes it and calls CrashTransition().
+    protected void TryDiagForceCrash()
+    {
+        if (!GetGame().IsServer())
+            return;
+        if (m_State == LFHeliState.CRASHED)
+            return;
+        if (!LFHeliCrashStore.ConsumeForceCrashMarker())
+            return;
+        CrashTransition();
     }
 
     // DIAG: remove before release - enumerate sources and force-test the two OH-1 doors.
@@ -927,8 +1043,10 @@ class LFHeli_Base extends CarScript
         ReleaseObject(visualObject);
         Print("[LFHELI-TEX] kind=end");
     }
+#endif
 
 
+#ifdef DIAG
     // The one-shot arm gate must not depend on EOnSimulate: an empty, stationary
     // CarScript can sleep and stop receiving that event. The callback is harness-only
     // (SpikeMode==1), and rechecks the state/arm deadline so it cannot start twice.
@@ -951,6 +1069,7 @@ class LFHeli_Base extends CarScript
 
         DbgLog("TrySpikeStart skipped state=" + m_State.ToString());
     }
+#endif
 
     // ---- Config-parent runtime contract (restored from OffroadHatchback, R21-008) ----
     // The script chain is LFHeli_Base:CarScript, not OffroadHatchback, so these do
@@ -1165,9 +1284,12 @@ class LFHeli_Base extends CarScript
     // spawn startable (universal parts, fluids, wheels). The script chain skips
     // OffroadHatchback, so without this override the EntityAI no-op runs instead and
     // a bridge-spawned heli can never ignite (IsVitalCarBattery/IsVitalSparkPlug stay
-    // true from the inherited Niva config). Helpers: carscript.c:3121,3160,3191.
+    // true from the inherited Niva config). Helpers: carscript.c:2500,2530,2561.
     override void OnDebugSpawn()
     {
+        if (m_State == LFHeliState.CRASHED)
+            return;
+
         SpawnUniversalParts();
         SpawnAdditionalItems();
         FillUpCarFluids();
@@ -1230,6 +1352,23 @@ class LFHeli_Base extends CarScript
         return m_HasFlir;
     }
 
+    // Per-airframe pipper boresight, cached from the lfheliPipper*MS config pair
+    // in EEInit. Airframes without both valid points get no pipper.
+    bool LFHeliHasPipper()
+    {
+        return m_HasPipper;
+    }
+
+    vector LFHeliPipperNoseMS()
+    {
+        return m_PipperNoseMS;
+    }
+
+    vector LFHeliPipperTailMS()
+    {
+        return m_PipperTailMS;
+    }
+
     // Raw replicated flag, for probes that need to separate the two sources.
     bool LFHeliEngineOnSynced()
     {
@@ -1243,6 +1382,22 @@ class LFHeli_Base extends CarScript
 
     // ---- lifecycle / death ----
 
+    // Exact callback: CarScript.OnBeforeEngineStart (carscript.c:1713). A crashed hull
+    // is a terminal sim state (EOnSimulate returns early in CRASHED), so the vanilla ignition
+    // must not admit it and leave the engine spinning under a frozen FSM.
+    override bool OnBeforeEngineStart()
+    {
+        if (GetGame().IsServer() && m_State == LFHeliState.CRASHED)
+        {
+            // Same first step as CarScript.OnBeforeEngineStart: OnIgnition may already
+            // have published the STARTING sound state, and a refusal must clear it.
+            SetCarEngineSoundState(CarEngineSoundState.NONE);
+            Print("[LFHELI-IGNITION] refused side=S reason=crashed");
+            return false;
+        }
+        return super.OnBeforeEngineStart();
+    }
+
     // Exact callback: Car.OnEngineStart (car.c:392). The server mirrors the
     // native engine state into m_EngineOnSync for late-join presentation.
     override void OnEngineStart()
@@ -1254,7 +1409,22 @@ class LFHeli_Base extends CarScript
 #ifdef SERVER
         m_EngineOnSync = true;
         SetSynchDirty();
+        // Backup for the crash contract: it is not proven on which side the engine
+        // evaluates OnBeforeEngineStart, so stop a CRASHED hull from the start callback
+        // itself. Deferred because EngineStop inside OnEngineStart hits the start path.
+        if (m_State == LFHeliState.CRASHED)
+            GetGame().GetCallQueue(CALL_CATEGORY_SYSTEM).CallLater(LFHeliStopEngineIfCrashed, 0, false);
 #endif
+    }
+
+    // Queued from OnEngineStart; cancels a native start that slipped past the gate.
+    protected void LFHeliStopEngineIfCrashed()
+    {
+        if (m_State == LFHeliState.CRASHED && EngineIsOn())
+        {
+            Print("[LFHELI-IGNITION] stopped side=S reason=crashed");
+            EngineStop();
+        }
     }
 
     // Exact callback: Car.OnEngineStop (car.c:397), not native EngineStop.
@@ -1437,17 +1607,24 @@ class LFHeli_Base extends CarScript
         GetGame().GetCallQueue(CALL_CATEGORY_SYSTEM).Remove(ExitRemoteResync);
         // Every other deferred call this hull queues on itself, cancelled for the same
         // reason: a callback on a removed entity runs against a dead instance.
+#ifdef DIAG
         GetGame().GetCallQueue(CALL_CATEGORY_SYSTEM).Remove(DumpGetInProbe);
         GetGame().GetCallQueue(CALL_CATEGORY_SYSTEM).Remove(LFHeliDumpAnimationSources);
         GetGame().GetCallQueue(CALL_CATEGORY_SYSTEM).Remove(LFHeliDumpTextureState);
         GetGame().GetCallQueue(CALL_CATEGORY_SYSTEM).Remove(TrySpikeStart);
+#endif
         GetGame().GetCallQueue(CALL_CATEGORY_SYSTEM).Remove(OnDebugSpawn);
         GetGame().GetCallQueue(CALL_CATEGORY_SYSTEM).Remove(ProbeExitSnap);
         GetGame().GetCallQueue(CALL_CATEGORY_SYSTEM).Remove(ProbeDoorPhasePostServer);
         GetGame().GetCallQueue(CALL_CATEGORY_SYSTEM).Remove(ProbeDoorPhasePostClient);
+        GetGame().GetCallQueue(CALL_CATEGORY_SYSTEM).Remove(LFHeliStopEngineIfCrashed);
+        GetGame().GetCallQueue(CALL_CATEGORY_SYSTEM).Remove(FlushCrashStoreWrite);
+        GetGame().GetCallQueue(CALL_CATEGORY_SYSTEM).Remove(RetryCrashStoreRead);
         super.EEDelete(parent);   // carscript.c:539 client CleanupEffects
+#ifdef DIAG
         if (m_Spike)
             m_Spike.OnLifecycleClose();
+#endif
     }
 
     // CarScript embeds the drown timer in OnUpdate (carscript.c:1385-1422), so
@@ -1605,9 +1782,11 @@ class LFHeli_Base extends CarScript
 
         float now = GetGame().GetTickTime();
 
+#ifdef DIAG
         // Spike arm may promote PARKED -> SPIKE before the early-out (server harness only).
         if (m_State == LFHeliState.PARKED && m_Spike.ShouldStart(now))
             EnterSpike();
+#endif
 
         // Idle early-out BEFORE the snapshot (SC-012). PARKED wakes to SPOOLING
         // only on engine start (a single O(1) check, not flight logic).
@@ -1634,11 +1813,13 @@ class LFHeli_Base extends CarScript
         if (dt != dt || dt < DT_MIN || dt > m_Tuning.DtMax)
         {
             m_InvalidDtStreak = m_InvalidDtStreak + 1;
+#ifdef DIAG
             if (m_State == LFHeliState.SPIKE && m_InvalidDtStreak >= DT_INVALID_BUDGET)
             {
                 AbortSpike();
                 SetHeliState(LFHeliState.PARKED);
             }
+#endif
             FrameProbeEnd();
             return;
         }
@@ -1745,8 +1926,10 @@ class LFHeli_Base extends CarScript
         // in StepStateMachine. The spike harness and sync publish remain server-only.
         if (GetGame().IsServer())
         {
+#ifdef DIAG
             if (m_State == LFHeliState.SPIKE)
                 m_Spike.Step(this, m_Snap, dt);   // scripted trajectory via ApplyActuation
+#endif
             bool authSolveEligible = m_State == LFHeliState.FLIGHT || m_State == LFHeliState.EMERGENCY_RECOVERY || m_State == LFHeliState.SPIKE;
             if (authSolveEligible)
                 PublishAuthChannel(GetVelocity(this));
@@ -2167,7 +2350,8 @@ class LFHeli_Base extends CarScript
             return;   // server owns no client-presentation work below
         }
 
-        if (m_HasCrewSeatCount && !GetGame().IsDedicatedServer())
+#ifdef DIAG
+        if (m_FlightProbeEnabled && m_HasCrewSeatCount && !GetGame().IsDedicatedServer())
         {
             m_FpsWinAccum = m_FpsWinAccum + timeSlice;
             m_FpsWinFrames = m_FpsWinFrames + 1;
@@ -2180,6 +2364,7 @@ class LFHeli_Base extends CarScript
                 m_FpsWinFrames = 0;
             }
         }
+#endif
 
         // Client-side visual rotor spin (all clients; RFFS/MH6 baked-rotor pattern).
         // Cosmetic and client-local; no server work, no network sync.
@@ -2520,14 +2705,14 @@ class LFHeli_Base extends CarScript
         {
             if (ForceCommitEnabled() && CrewMember(0))
                 m_Inputs.ReadFromMove(move);
-            if (move.GetMoveId() % 64 == 0)
+            if (m_FlightProbeEnabled && move.GetMoveId() % 64 == 0)
                 Print("[LFHELI-PAWN] ev=replay side=" + PawnSideTag() + " id=" + move.GetMoveId().ToString());
         }
         return true;
     }
 
     // Authority: snapshot the 21 predictive fields into the owner-bound state.
-    // super first (CarScript writes m_fTime, carscript.c:3208-3212).
+    // super first (CarScript writes m_fTime, carscript.c:2581).
     protected override event void ObtainState(/*inout*/ PawnOwnerState pState)
     {
         super.ObtainState(pState);
@@ -2842,7 +3027,7 @@ class LFHeli_Base extends CarScript
                 m_RewindSkipWindowStart = driftNow;
                 m_RewindSkipLinesThisWindow = 0;
             }
-            if (m_RewindSkipLinesThisWindow < 2)
+            if (m_FlightProbeEnabled && m_RewindSkipLinesThisWindow < 2)
             {
                 Print(string.Format("[LFHELI-PAWN] ev=rewind-drift type=%1 id=%2 mask=%3 accumS=%4", pRewindType.ToString(), skipId, driftMask, m_RewindDriftAccumS));
                 m_RewindSkipLinesThisWindow = m_RewindSkipLinesThisWindow + 1;
@@ -2948,7 +3133,9 @@ class LFHeli_Base extends CarScript
         Human localPilot = CrewMember(0);
         if (localPilot && localPilot == GetGame().GetPlayer())
             m_Inputs.SampleClientInputs(localPilot);
+#ifdef DIAG
         m_Spike.LogClientFrame(this, m_SpikeRunning);
+#endif
     }
 
 
@@ -3247,12 +3434,13 @@ class LFHeli_Base extends CarScript
 
     // Engine edge witness (exit3-04/05: the engine died ~1 s after the crew sat down with
     // no script caller visible). Both sides; the script stack names the caller when the
-    // stop originates in script (fluids tick carscript.c:989-997, vital detach :826/:845,
-    // crew unconscious/dead :1893/:1904); a bare stack means native (stall / replication).
-    // APIs: EngineGetRPM car.c:236, EngineGetRPMIdle car.c:229, GetGear car.c:259,
-    // GetFluidFraction car.c:367, GetHealth01 object.c:997, IsDamageDestroyed object.c:977,
-    // FindAttachmentBySlotName entityai.c:1847, GetBattery carscript.c:3015,
-    // DumpStackString endebug.c:50.
+    // stop originates in script (in carscript.c: the fluids tick, a vital part being
+    // detached, and the crew going unconscious or dead); a bare stack means native
+    // (stall / replication).
+    // APIs, named without line numbers because those move with every game version:
+    // EngineGetRPM, EngineGetRPMIdle, GetGear and GetFluidFraction (car.c), GetHealth01
+    // and IsDamageDestroyed (object.c), FindAttachmentBySlotName (entityai.c),
+    // GetBattery (carscript.c), DumpStackString (endebug.c).
     protected void LogEngineEdge(string ev)
     {
         string line;
@@ -4218,6 +4406,7 @@ class LFHeli_Base extends CarScript
         return Vector(cx, cy, cz);
     }
 
+#ifdef DIAG
     // Read-only accessor for the client spike logger (CSV manifest pairing).
     int GetSpikeRunId()
     {
@@ -4259,6 +4448,66 @@ class LFHeli_Base extends CarScript
         SetSynchDirty();
         DbgLog("SPIKE aborted");
     }
+#endif
+
+    // Write the CRASHED sidecar, or retry (bounded) while the persistent id
+    // is still zero. WriteFor rejects 0,0,0,0 and returns false; OnStoreSave
+    // (not edited) writes again once the id exists.
+    protected void FlushCrashStoreWrite()
+    {
+        if (!GetGame().IsServer())
+            return;
+        if (m_State != LFHeliState.CRASHED)
+        {
+            m_CrashStoreWriteRetries = 0;
+            return;
+        }
+        if (LFHeliCrashStore.WriteFor(this, true))
+        {
+            m_CrashStoreWriteRetries = 0;
+            return;
+        }
+        if (m_CrashStoreWriteRetries >= CRASH_STORE_MAX_RETRIES)
+        {
+            Print("[LFHELI-STORE] crash sidecar write abandoned after retries id_zero_or_write_failed");
+            m_CrashStoreWriteRetries = 0;
+            return;
+        }
+        m_CrashStoreWriteRetries = m_CrashStoreWriteRetries + 1;
+        GetGame().GetCallQueue(CALL_CATEGORY_SYSTEM).CallLater(FlushCrashStoreWrite, CRASH_STORE_RETRY_DELAY_MS, false);
+    }
+
+    // Retry the AfterStoreLoad sidecar read while the persistent id is zero.
+    protected void RetryCrashStoreRead()
+    {
+        if (!GetGame().IsServer())
+            return;
+        if (m_State == LFHeliState.CRASHED)
+        {
+            m_CrashStoreReadRetries = 0;
+            return;
+        }
+        if (LFHeliCrashStore.HasPersistentId(this))
+        {
+            m_CrashStoreReadRetries = 0;
+            if (LFHeliCrashStore.ReadCrashed(this))
+            {
+                m_StoreCrashed = true;
+                RestoreCrashedFromStorage();
+                m_StoreCrashed = false;
+                SetSynchDirty();
+            }
+            return;
+        }
+        if (m_CrashStoreReadRetries >= CRASH_STORE_MAX_RETRIES)
+        {
+            Print("[LFHELI-STORE] crash sidecar read abandoned after retries id_still_zero");
+            m_CrashStoreReadRetries = 0;
+            return;
+        }
+        m_CrashStoreReadRetries = m_CrashStoreReadRetries + 1;
+        GetGame().GetCallQueue(CALL_CATEGORY_SYSTEM).CallLater(RetryCrashStoreRead, CRASH_STORE_RETRY_DELAY_MS, false);
+    }
 
     // Single idempotent crash entry (R21-011). Cleans up an active spike and stops
     // the rotor before latching CRASHED.
@@ -4273,8 +4522,10 @@ class LFHeli_Base extends CarScript
 #ifdef SERVER
         LFHeliFLIRServerSession.CancelForHeli(this, "crashed");
 #endif
+#ifdef DIAG
         if (m_State == LFHeliState.SPIKE)
             AbortSpike();
+#endif
         m_RotorSpin = 0;
         InvalidateAuthChannel();
         // Transition marker consumed by the bench parser to classify a crash even
@@ -4289,6 +4540,8 @@ class LFHeli_Base extends CarScript
         }
         Print(crashLine);
         SetHeliState(LFHeliState.CRASHED);
+        m_CrashStoreWriteRetries = 0;
+        FlushCrashStoreWrite();
     }
 
     protected void ResetCollectiveLevel()
@@ -4988,6 +5241,8 @@ class LFHeli_Base extends CarScript
 
     void ProbeDoorPhaseServer(int idx)
     {
+        if (!m_FlightProbeEnabled)
+            return;
         string source = GetDoorAnimSource(idx);
         if (source == "")
             return;
@@ -4997,6 +5252,8 @@ class LFHeli_Base extends CarScript
 
     protected void ProbeDoorPhaseClient(int idx)
     {
+        if (!m_FlightProbeEnabled)
+            return;
         string source = GetDoorAnimSource(idx);
         if (source == "")
             return;
@@ -5006,6 +5263,8 @@ class LFHeli_Base extends CarScript
 
     protected void ProbeDoorPhasePostServer(int idx)
     {
+        if (!m_FlightProbeEnabled)
+            return;
         string source = GetDoorAnimSource(idx);
         if (source != "")
             Print("[LFHELI-DOORPH] side=S idx=" + idx.ToString() + " ph1=" + GetAnimationPhase(source).ToString());
@@ -5013,6 +5272,8 @@ class LFHeli_Base extends CarScript
 
     protected void ProbeDoorPhasePostClient(int idx)
     {
+        if (!m_FlightProbeEnabled)
+            return;
         string source = GetDoorAnimSource(idx);
         if (source != "")
             Print("[LFHELI-DOORPH] side=C idx=" + idx.ToString() + " ph1=" + GetAnimationPhase(source).ToString());
@@ -5136,7 +5397,7 @@ class LFHeli_Base extends CarScript
 
     // FSM mutation is server-only under SF-8. Discrete transitions publish the
     // frozen presentation bank through SetSynchDirty.
-    protected void SetHeliState(int newState)
+    protected void SetHeliState(int newState, bool quiet = false)
     {
         bool leavingForceFlight;
 
@@ -5174,7 +5435,9 @@ class LFHeli_Base extends CarScript
             ResetCollectiveLevel();
         if (GetGame().IsServer())
             SetSynchDirty();
-        DbgLog("state -> " + newState.ToString() + " side=" + GetGame().IsServer().ToString());
+        // Storage restore must not emit the "state -> 5" trace, which the bench parser counts as a live crash.
+        if (!quiet)
+            DbgLog("state -> " + newState.ToString() + " side=" + GetGame().IsServer().ToString());
     }
 
     // Transition-only formatter for the compact water-contact log contract.
@@ -5192,6 +5455,8 @@ class LFHeli_Base extends CarScript
     // DIAG: one-shot wheel-slot, mounted-wheel and contact census on server and owner.
     protected void LogWheelCensus()
     {
+        if (!m_FlightProbeEnabled)
+            return;
         int slots = WheelCount();
         int mounted = WheelCountPresent();
         int sampleCount = slots;
@@ -5233,6 +5498,8 @@ class LFHeli_Base extends CarScript
     // (CrewSize 4 instead of 2, via the Crew block inherited from the Niva).
     protected void LogCrewGeometry()
     {
+        if (!m_FlightProbeEnabled)
+            return;
         int seats = CrewSize();                      // transport.c:112
         Print("[LFHELI-CREW] crewSize=" + seats.ToString() + " localIdx=" + CrewMemberIndex(CrewMember(0)).ToString());
         int i;
@@ -5269,6 +5536,7 @@ class LFHeli_Placeholder extends LFHeli_Base
 {
 }
 
+#ifdef DIAG
 // DIAGNOSTIC wheel-mounted cell. The same-named config/script pair is required
 // because LFHeli_Base owns the only OnDebugSpawn override; without this binding,
 // every diagnostic cell would resolve to identical spawn behavior.
@@ -5276,6 +5544,8 @@ class LFHeli_OH1_W extends LFHeli_Placeholder
 {
     override void OnDebugSpawn()
     {
+        if (m_State == LFHeliState.CRASHED)
+            return;
         super.OnDebugSpawn();
         GetInventory().CreateAttachment("HatchbackWheel");
         GetInventory().CreateAttachment("HatchbackWheel");
@@ -5283,3 +5553,4 @@ class LFHeli_OH1_W extends LFHeli_Placeholder
         GetInventory().CreateAttachment("HatchbackWheel");
     }
 }
+#endif

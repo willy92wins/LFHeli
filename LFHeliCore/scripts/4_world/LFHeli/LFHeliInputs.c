@@ -138,16 +138,6 @@ class LFHeliInputs
         return input.GetPersistentWrapper();
     }
 
-    protected static float SampleClientInput(UAIDWrapper wrapper)
-    {
-        if (!wrapper)
-            return 0;
-        UAInput input = wrapper.InputP();
-        if (!input)
-            return 0;
-        return input.LocalValue();
-    }
-
     void Reset()
     {
         m_Collective = 0;
@@ -256,7 +246,7 @@ class LFHeliInputs
     // The same exact first-order integral keeps the cyclic path dt-invariant:
     //   cmd = raw + (cmd - raw) * Pow(kPerSec, dt)
     // INPUT_NEUTRAL_TAU and its precomputed rate are defined at
-    // LFHeliTuning.c:27 and LFHeliTuning.c:298.
+    // LFHeliTuning.c (INPUT_NEUTRAL_TAU and m_InputNeutralKPerSec).
     //
     // Collective is deliberately NOT filtered: it is a latched 0..20 lever
     // (StepCollectiveLevel), not a proportional axis, and easing it would fight

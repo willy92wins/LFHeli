@@ -39,8 +39,10 @@ static const string LFHELI_FLIR_INPUT_EXCLUDE = "lfheliflir";
 // <include> group is unverified, and an unresolved group would suppress nothing.
 static const string LFHELI_FLIR_INPUT_EXCLUDE_FALLBACK = "menu";
 // m3: FileExist poll interval for autotest flag (not every frame).
+#ifdef DIAG
 static const float LFHELI_FLIR_AUTOTEST_FLAG_POLL_S = 0.5;
 static const int LFHELI_FLIR_AUTOTEST_FLAG_POLL_MS = 500;
+#endif
 
 // F3a vision (client-only). Cycle: normal -> NVG -> thermal -> normal.
 static const int LFHELI_FLIR_VIS_NORMAL = 0;
@@ -67,9 +69,12 @@ static const bool LFHELI_FLIR_WHEEL_INVERT = false;
 // Autotest hook flag (TEST-ONLY). Presence arms both halves; absence re-arms state.
 
 // Harness drops the same relative name into client AND server profiles.
+#ifdef DIAG
 static const string LFHELI_FLIR_AUTOTEST_FLAG = "$profile:lfheli_flir_autotest.txt";
 static const float LFHELI_FLIR_AUTOTEST_RADIUS_M = 30.0;
+#endif
 static const int LFHELI_FLIR_AUTOTEST_CREW_INDEX = 1;
+#ifdef DIAG
 static const int LFHELI_FLIR_AUTOTEST_SETTLE_FRAMES = 15;
 // Fail-closed stage budgets (engine needs AUTO_CONDITION_ON_SPAWN ~700 ms first).
 static const int LFHELI_FLIR_AUTOTEST_STAGE_TIMEOUT_MS = 10000;
@@ -77,6 +82,7 @@ static const float LFHELI_FLIR_AUTOTEST_STAGE_TIMEOUT_S = 10.0;
 static const int LFHELI_FLIR_AUTOTEST_SEAT_RETRY_MS = 500;
 static const float LFHELI_FLIR_AUTOTEST_SEAT_RETRY_S = 0.5;
 static const int LFHELI_FLIR_AUTOTEST_SEAT_MAX_ATTEMPTS = 6;
+#endif
 
 // MissionBaseWorld lives in 4_World. PlayerBase can therefore set the ResetGUI
 // transition flag without an invalid dependency on the 5_Mission layer.
@@ -508,6 +514,7 @@ class LFHeliFLIRServerSession
     }
 };
 
+#ifdef DIAG
 // Flag-gated FLIR F0 autotest (server half). FileExist gate only when disarmed.
 // Seats crew index 1 and starts the engine so HandleEnterRequest can accept
 // the client RequestEnter. Re-arms when the flag file disappears.
@@ -797,6 +804,7 @@ class LFHeliFLIRAutotestServer
         }
     }
 };
+#endif
 
 #endif
 
@@ -836,11 +844,13 @@ class LFHeliFLIRClientSession
     protected bool m_QHeld;
     protected bool m_ZoomInHeld;
     protected bool m_ZoomOutHeld;
-    // G10-b: true only after this session called SetDisabled(true). Restore is
-    // still idempotent SetDisabled(false) on every exit path.
+    // G10-b: true only after this session called SetDisabled(true). Restore calls
+    // SetDisabled(false) only while this flag is set, on every exit path.
     protected bool m_HicDisabledByFLIR;
     // G10-c: refcount-style game focus lock (ChangeGameFocus +1/-1).
     protected bool m_FocusLockedByFLIR;
+    // True only after this session actually hid the HUD/quickbar; RestoreHUD is a no-op otherwise.
+    protected bool m_HudHiddenByFLIR;
     // G9: pan offsets relative to heli orientation (deg). Applied inside
     // UpdateCameraTransform so the per-tick heli rewrite cannot wipe them.
     protected float m_FlirYaw;
@@ -1314,6 +1324,14 @@ class LFHeliFLIRClientSession
             m_PanPitchLimitDeg = m_ServerPanPitchLimitDeg;
         if (m_ServerPanSpeedDegS > 0.01)
             m_PanSpeedDegS = m_ServerPanSpeedDegS;
+
+        // Hard caps: at 90 deg of pitch the aim direction is collinear with the up vector
+        // of the heli (heliTM[1]) and Math3D.DirectionAndUpMatrix degenerates. Yaw stays below a full
+        // turn so the client never captures a limit the server validation would reject.
+        if (m_PanPitchLimitDeg > 89.0)
+            m_PanPitchLimitDeg = 89.0;
+        if (m_PanYawLimitDeg > 180.0)
+            m_PanYawLimitDeg = 180.0;
     }
 
     // Pan input. Two independent sources, both needed:
@@ -1333,6 +1351,10 @@ class LFHeliFLIRClientSession
         float aimPitch;
         float zoomScale;
         UAInputAPI ua;
+        UAInput aimRightInput;
+        UAInput aimLeftInput;
+        UAInput aimUpInput;
+        UAInput aimDownInput;
 
         if (timeSlice <= 0)
             return;
@@ -1351,8 +1373,22 @@ class LFHeliFLIRClientSession
         {
             // Vanilla's own arithmetic (RAD2DEG * value * timeSlice), with the sign
             // flipped to match this camera: right/up are positive here, as with D/W.
-            aimYaw = ua.GetInputByID(UAAimRight).LocalValue() - ua.GetInputByID(UAAimLeft).LocalValue();
-            aimPitch = ua.GetInputByID(UAAimUp).LocalValue() - ua.GetInputByID(UAAimDown).LocalValue();
+            // GetInputByID is proto native and can return null when the input profile
+            // fails; a null axis counts as 0 instead of dereferencing it.
+            aimRightInput = ua.GetInputByID(UAAimRight);
+            aimLeftInput = ua.GetInputByID(UAAimLeft);
+            aimUpInput = ua.GetInputByID(UAAimUp);
+            aimDownInput = ua.GetInputByID(UAAimDown);
+            aimYaw = 0;
+            if (aimRightInput)
+                aimYaw = aimYaw + aimRightInput.LocalValue();
+            if (aimLeftInput)
+                aimYaw = aimYaw - aimLeftInput.LocalValue();
+            aimPitch = 0;
+            if (aimUpInput)
+                aimPitch = aimPitch + aimUpInput.LocalValue();
+            if (aimDownInput)
+                aimPitch = aimPitch - aimDownInput.LocalValue();
             m_FlirYaw = m_FlirYaw + Math.RAD2DEG * aimYaw * timeSlice * zoomScale;
             m_FlirPitch = m_FlirPitch + Math.RAD2DEG * aimPitch * timeSlice * zoomScale;
         }
@@ -1711,7 +1747,9 @@ class LFHeliFLIRClientSession
                 Class.CastTo(player, humanPlayer);
         }
 
-        if (player)
+        // Only re-enable a controller this session actually disabled. Restoring a
+        // foreign disable (another system's HIC lock) is not ours to undo.
+        if (m_HicDisabledByFLIR && player)
         {
             hic = player.GetInputController();
             if (hic)
@@ -1783,19 +1821,16 @@ class LFHeliFLIRClientSession
         return vector.Distance(p.GetPosition(), h.GetPosition());
     }
 
-    // Hand the operator back everything the session took: perspective, input focus and
-    // the vehicle command. The last one is the gap that left the pilot frozen on
+    // Hand the operator back everything the session took: perspective and the vehicle
+    // command. The last one is the gap that left the pilot frozen on
     // 2026-08-19 with a log that said the cleanup had succeeded: SelectPlayer restores the
     // pawn but nothing rebuilds the HumanCommandVehicle, and vanilla's own camera pick
     // needs it (dayzplayerimplement.c:2849-2868). Vanilla rebuilds a lost vehicle command
     // exactly this way after unconsciousness (:2372-2377; proto human.c:1492).
-    // ResetGameFocus mirrors the vanilla camera tools, which reset AND decrement
-    // (cameratoolsmenu.c:797-800, proto input.c:27) - a stray ChangeGameFocus count
-    // leaves HasGameFocus false forever (input.c:29-34).
+    // Game focus is not touched here: only UnlockGameFocus may undo a Lock this session took.
     protected void RestoreOperatorControl()
     {
         HumanCommandVehicle vehCommand;
-        Input inp;
         int seat;
         string line;
         bool seatOk;
@@ -1810,12 +1845,11 @@ class LFHeliFLIRClientSession
             m_PlayerRef.SetIsInThirdPerson(true);
         m_WasThirdPersonBeforeFLIR = false;
 
-        inp = g_Game.GetInput();
-        if (inp)
-            inp.ResetGameFocus();
-
         vehCommand = m_PlayerRef.GetCommand_Vehicle();
-        if (!vehCommand && m_HeliRef && m_HeliRef.CrewMember(LFHELI_FLIR_AUTOTEST_CREW_INDEX) == m_PlayerRef)
+        // Never rebuild a vehicle command over a dead or unconscious operator: vanilla
+        // waits for the unconscious command to end (dayzplayerimplement.c:2387-2397) and
+        // does not relaunch while still unconscious (playerbase.c:3355-3368).
+        if (!vehCommand && m_HeliRef && m_PlayerRef.IsAlive() && !m_PlayerRef.IsUnconscious() && m_HeliRef.CrewMember(LFHELI_FLIR_AUTOTEST_CREW_INDEX) == m_PlayerRef)
         {
             seat = m_HeliRef.GetSeatAnimationType(LFHELI_FLIR_AUTOTEST_CREW_INDEX);
             // The 4th argument is fromUnconscious, NOT fullCreate (human.c:1492). It assumes
@@ -1892,6 +1926,12 @@ class LFHeliFLIRClientSession
         RestoreHUD();
         Print(string.Format("[LFHELI-FLIR-F0] client cleanup reason=%1", reason));
 
+        // Disarm the selection skips on every cleanup path, including the ones that never
+        // reach BeginExit, so a later OnSelectPlayer/ResetGUI is not swallowed.
+        ClearSkipResetGUIFlag();
+        if (m_PlayerRef)
+            m_PlayerRef.LFHeliFLIR_SetSkipOnSelectPlayer(false);
+
         m_PlayerRef = null;
         m_HeliRef = null;
         m_PendingEnter = false;
@@ -1914,6 +1954,7 @@ class LFHeliFLIRClientSession
         m_PanSpeedDegS = 0;
         m_VisionMode = LFHELI_FLIR_VIS_NORMAL;
         m_ZoomStep = LFHELI_FLIR_ZOOM_MIN;
+        m_HudHiddenByFLIR = false;
         m_BaseFOVRad = 0;
         m_NVRequesterActive = false;
         m_ThermalRequesterActive = false;
@@ -2242,6 +2283,7 @@ class LFHeliFLIRClientSession
             {
                 hud.ShowHudPlayer(false);
                 hud.ShowQuickbarPlayer(false);
+                m_HudHiddenByFLIR = true;
             }
         }
 
@@ -2257,6 +2299,11 @@ class LFHeliFLIRClientSession
         Mission mission;
         Hud hud;
 
+        // Never force the HUD visible if this session did not hide it: HideHUD has no
+        // callers today, so a plain exit must leave the player's HUD preference untouched.
+        if (!m_HudHiddenByFLIR)
+            return;
+
         mission = g_Game.GetMission();
         if (!mission)
             return;
@@ -2267,9 +2314,11 @@ class LFHeliFLIRClientSession
 
         hud.ShowHudPlayer(true);
         hud.ShowQuickbarPlayer(true);
+        m_HudHiddenByFLIR = false;
     }
 };
 
+#ifdef DIAG
 // Flag-gated FLIR F0 autotest (client half). Predicts seat 1, waits for engine,
 // then fires RequestEnter once after settle. Re-arms when the flag disappears.
 class LFHeliFLIRAutotestClient
@@ -2594,6 +2643,7 @@ class LFHeliFLIRAutotestClient
         }
     }
 };
+#endif
 
 
 // ============================================================================

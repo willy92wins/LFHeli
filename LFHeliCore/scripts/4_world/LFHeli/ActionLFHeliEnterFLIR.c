@@ -79,6 +79,11 @@ class ActionLFHeliEnterFLIR : ActionContinuousBase
 
     override bool ActionCondition(PlayerBase player, ActionTarget target, ItemBase item)
     {
+        // The FLIR server session only exists on a dedicated server, so in a
+        // serverless session nobody would answer the enter request and the hold
+        // would end in enter_timeout.
+        if (!GetGame().IsMultiplayer())
+            return false;
         LFHeli_Base heli = GetSeatedHeli(player);
         if (!heli)
             return false;
@@ -117,11 +122,13 @@ class ActionLFHeliEnterFLIR : ActionContinuousBase
         // Adjudication probe (2026-08-03 report: action animates, nothing happens,
         // zero FLIR log lines): confirms whether the ActionManager completes this
         // action at all before RequestEnter gates run. One line per completed hold.
-        Print("[LFHELI-FLIR-F0] action finish client");
+        if (LFHeliHUD.FlightProbesEnabled())
+            Print("[LFHELI-FLIR-F0] action finish client");
         LFHeli_Base heli = GetSeatedHeli(action_data.m_Player);
         if (!heli)
         {
-            Print("[LFHELI-FLIR-F0] action finish: no seated heli");
+            if (LFHeliHUD.FlightProbesEnabled())
+                Print("[LFHELI-FLIR-F0] action finish: no seated heli");
             return;
         }
 
