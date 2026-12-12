@@ -14,6 +14,17 @@
 // share 0_0_0_0.json. PathFor/WriteFor/ReadCrashed reject it (log, no write,
 // no restore). Callers that need the write retry until the id is non-zero.
 //
+// Version rule: the data class starts at StoreVersion 0, so a file that does
+// not name the member cannot inherit the supported version from a default. A
+// sidecar counts only when LoadFile succeeds and StoreVersion is current;
+// anything else restores nothing.
+//
+// Write rule: the file is rewritten in place and read back, because SaveFile
+// returns true even for a short write. A valid sidecar that already holds the
+// requested state is not rewritten: OnStoreSave asks for it on every save,
+// and each needless rewrite is a window in which a cut loses the crash, while
+// a file that is not valid already reads as "not crashed".
+//
 // DIAG: creating $profile:LFHeli\force_crash asks the next server-side
 // LFHeli_Base to call CrashTransition() once and consume the file. A 100 m
 // drop and SetHealth01(0) on the ground do not emit [LFHELI-CRASH].
@@ -26,7 +37,8 @@ class LFHeliCrashStoreData
 
     void LFHeliCrashStoreData()
     {
-        StoreVersion = LFHeliCrashStore.STORE_VERSION;
+        // 0 is no version: a file that omits the member must not look current
+        StoreVersion = 0;
         Crashed = false;
     }
 }
@@ -87,11 +99,47 @@ class LFHeliCrashStore
             MakeDirectory(STORE_DIR);
     }
 
+    // Valid means the file loads and carries the current version. A missing
+    // file is not valid and is not a failure, so nothing is printed here.
+    // A failed load is retried once, on a fresh object: one failed read does
+    // not show that the file is invalid, and calling an intact file invalid
+    // lets WriteFor rewrite it, which is how a cut loses a recorded crash.
+    static bool TryReadSidecar(string path, out bool crashed)
+    {
+        LFHeliCrashStoreData data;
+        string err;
+        bool loaded;
+
+        crashed = false;
+        if (path == "")
+            return false;
+        if (!FileExist(path))
+            return false;
+        data = new LFHeliCrashStoreData();
+        loaded = JsonFileLoader<LFHeliCrashStoreData>.LoadFile(path, data, err);
+        if (!loaded)
+        {
+            // a failed load may have filled part of the first object
+            data = new LFHeliCrashStoreData();
+            loaded = JsonFileLoader<LFHeliCrashStoreData>.LoadFile(path, data, err);
+        }
+        if (!loaded)
+            return false;
+        if (!data)
+            return false;
+        if (data.StoreVersion != STORE_VERSION)
+            return false;
+        crashed = data.Crashed;
+        return true;
+    }
+
     static bool WriteFor(EntityAI heli, bool isCrashed)
     {
         LFHeliCrashStoreData data;
         string path;
         string err;
+        bool stored;
+        bool saved;
 
         if (!heli)
             return false;
@@ -104,13 +152,33 @@ class LFHeliCrashStore
         path = PathFor(heli);
         if (path == "")
             return false;
+        // a sidecar that reads as valid and already holds the state is left
+        // alone: rewriting it is the write that could lose a recorded crash.
+        // one that cannot be read, even at the second attempt, is rewritten,
+        // because that is the only way a damaged file is repaired
+        if (TryReadSidecar(path, stored))
+        {
+            if (stored == isCrashed)
+                return true;
+        }
         data = new LFHeliCrashStoreData();
         data.StoreVersion = STORE_VERSION;
         data.Crashed = isCrashed;
-        JsonFileLoader<LFHeliCrashStoreData>.SaveFile(path, data, err);
-        if (err && err.Length() > 0)
+        saved = JsonFileLoader<LFHeliCrashStoreData>.SaveFile(path, data, err);
+        if (!saved)
         {
             Print("[LFHELI-STORE] sidecar write failed path=" + path + " err=" + err);
+            return false;
+        }
+        // SaveFile cannot report a short write, so the file is read back
+        if (!TryReadSidecar(path, stored))
+        {
+            Print("[LFHELI-STORE] sidecar write not confirmed path=" + path);
+            return false;
+        }
+        if (stored != isCrashed)
+        {
+            Print("[LFHELI-STORE] sidecar write not confirmed path=" + path);
             return false;
         }
         return true;
@@ -118,9 +186,8 @@ class LFHeliCrashStore
 
     static bool ReadCrashed(EntityAI heli)
     {
-        LFHeliCrashStoreData data;
         string path;
-        string err;
+        bool crashed;
 
         if (!heli)
             return false;
@@ -132,20 +199,14 @@ class LFHeliCrashStore
         path = PathFor(heli);
         if (path == "")
             return false;
-        if (!FileExist(path))
-            return false;
-        data = new LFHeliCrashStoreData();
-        if (!JsonFileLoader<LFHeliCrashStoreData>.LoadFile(path, data, err))
+        if (!TryReadSidecar(path, crashed))
         {
-            Print("[LFHELI-STORE] sidecar unreadable, state not restored path=" + path);
+            // a sidecar that is present but unusable is worth a line
+            if (FileExist(path))
+                Print("[LFHELI-STORE] sidecar invalid, state not restored path=" + path);
             return false;
         }
-        if (data.StoreVersion != STORE_VERSION)
-        {
-            Print("[LFHELI-STORE] sidecar unsupported version, state not restored");
-            return false;
-        }
-        return data.Crashed;
+        return crashed;
     }
 
     // DIAG J hook: one-shot. The first server-side LFHeli_Base that sees the
