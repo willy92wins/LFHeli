@@ -19,3 +19,20 @@ Start at LFHeli main `34b4806`. The candidate fleet is OH-1 (first: recon and FL
 - Verify pilot entry/exit, neutral and released inputs, takeoff, controllable hover, landing and re-entry. Keep ordinary ground contact, game input focus changes and relevant role transitions in the matrix. Mark the tests and results independently; don't claim runtime evidence from a static or synthetic check.
 - Keep screenshots for cosmetics and FLIR separately. A render can help localize a defect but cannot prove material choice or orientation in DayZ.
 - Use the shared testing queue, a disposable profile and a matched package set. Grade each case PASS, FAIL, or INCONCLUSIVE. An early exit, conflicting session, missing model or absent mission marker is not a pass. Review the exact PR head with its evidence before normal merge. Do not treat isolated tests as a production deployment.
+
+## Before booking a native test slot
+
+- **OH-1 display and HUD:** The cockpit display is unavailable in a serverless
+  session. Record this case as not exercised rather than failed or passed.
+  Test display and normal HUD restoration only with an already-isolated
+  matched DayZ server and client and the recorded candidate package hashes.
+- **OH-1 paint:** If a trusted source shows a cosmetic marking with a known
+  side, match that side first. Then compare both sides, moving panels and
+  distance under matching light. The [paint baseline](oh1-paint-baseline.md)
+  shows the three albedo aliases in use are byte-identical; it does not
+  establish whether a model or its UVs are mirrored.
+- **Gaviota B-07:** Build the candidate addon with the current base core,
+  separately from the Core-only batch. Confirm the model was binarized and
+  record both loaded PBO hashes. Start from the bare airframe and fit the
+  parts manually; a debug spawn, an older bundle or approval to test is
+  not a substitute for that result.
