@@ -7,6 +7,12 @@ class LFHeli_Gaviota extends LFHeli_Placeholder
     protected int m_GaviotaSamples;
 #endif
 
+    static bool IsMountedDrive(Object candidate)
+    {
+        PowerGenerator drive = PowerGenerator.Cast(candidate);
+        return drive && LFHeli_Gaviota.Cast(drive.GetHierarchyParent());
+    }
+
     protected PowerGenerator GaviotaDrive()
     {
         return PowerGenerator.Cast(FindAttachmentBySlotName("LFGaviotaDrive"));
@@ -15,7 +21,7 @@ class LFHeli_Gaviota extends LFHeli_Placeholder
     protected bool GaviotaDriveReady()
     {
         PowerGenerator drive = GaviotaDrive();
-        if (!drive || drive.IsRuined() || !drive.HasSparkplug())
+        if (!drive || drive.IsRuined() || !drive.HasEnergyManager() || !drive.HasSparkplug())
             return false;
         return drive.CanManipulate() && !drive.GetCompEM().IsSwitchedOn();
     }
@@ -44,7 +50,7 @@ class LFHeli_Gaviota extends LFHeli_Placeholder
         if (!super.CanReceiveAttachment(attachment, slotId))
             return false;
         PowerGenerator drive = PowerGenerator.Cast(attachment);
-        if (drive && (!drive.CanManipulate() || drive.GetCompEM().IsSwitchedOn()))
+        if (drive && (!drive.HasEnergyManager() || !drive.CanManipulate() || drive.GetCompEM().IsSwitchedOn()))
             return false;
         return true;
     }
@@ -132,8 +138,7 @@ modded class ActionTurnOnPowerGenerator
 {
     protected bool GaviotaMounted(ActionTarget target)
     {
-        PowerGenerator drive = PowerGenerator.Cast(target.GetObject());
-        return drive && LFHeli_Gaviota.Cast(drive.GetHierarchyParent());
+        return target && LFHeli_Gaviota.IsMountedDrive(target.GetObject());
     }
 
     override bool ActionCondition(PlayerBase player, ActionTarget target, ItemBase item)
@@ -145,13 +150,61 @@ modded class ActionTurnOnPowerGenerator
 
     override void OnExecuteServer(ActionData action_data)
     {
-        if (!GaviotaMounted(action_data.m_Target))
+        if (action_data && action_data.m_Target && !GaviotaMounted(action_data.m_Target))
             super.OnExecuteServer(action_data);
+    }
+};
+
+modded class ActionPlugIn
+{
+    override bool ActionCondition(PlayerBase player, ActionTarget target, ItemBase item)
+    {
+        if (!target || LFHeli_Gaviota.IsMountedDrive(target.GetObject()) || LFHeli_Gaviota.IsMountedDrive(item))
+            return false;
+        return super.ActionCondition(player, target, item);
+    }
+
+    override void OnExecuteServer(ActionData action_data)
+    {
+        if (!action_data || !action_data.m_Target || LFHeli_Gaviota.IsMountedDrive(action_data.m_Target.GetObject()) || LFHeli_Gaviota.IsMountedDrive(action_data.m_MainItem))
+            return;
+        super.OnExecuteServer(action_data);
+    }
+};
+
+modded class ActionPlugTargetIntoThis
+{
+    override bool ActionCondition(PlayerBase player, ActionTarget target, ItemBase item)
+    {
+        if (!target || LFHeli_Gaviota.IsMountedDrive(target.GetObject()) || LFHeli_Gaviota.IsMountedDrive(item))
+            return false;
+        return super.ActionCondition(player, target, item);
+    }
+
+    override void OnExecuteServer(ActionData action_data)
+    {
+        if (!action_data || !action_data.m_Target || LFHeli_Gaviota.IsMountedDrive(action_data.m_Target.GetObject()) || LFHeli_Gaviota.IsMountedDrive(action_data.m_MainItem))
+            return;
+        super.OnExecuteServer(action_data);
     }
 };
 
 modded class PowerGenerator
 {
+    override bool CanAddFuel(ItemBase container)
+    {
+        if (LFHeli_Gaviota.IsMountedDrive(this))
+            return false;
+        return super.CanAddFuel(container);
+    }
+
+    override float AddFuel(float available_fuel)
+    {
+        if (LFHeli_Gaviota.IsMountedDrive(this))
+            return 0;
+        return super.AddFuel(available_fuel);
+    }
+
     override bool CanReleaseAttachment(EntityAI attachment)
     {
         LFHeli_Gaviota heli = LFHeli_Gaviota.Cast(GetHierarchyParent());

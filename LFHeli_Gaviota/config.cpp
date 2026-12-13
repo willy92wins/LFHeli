@@ -93,6 +93,10 @@ class CfgVehicles
         };
         class Crew: Crew
         {
+            delete CoDriver;
+            delete Cargo1;
+            delete Cargo2;
+
             class Driver
             {
                 actionSel = "seat_driver";
@@ -127,7 +131,7 @@ class CfgVehicles
             class stick_roll: main_rotor_spin { initPhase = 0.5; };
             class stick_pitch: stick_roll {};
             class pedals: stick_roll {};
-            class collective: stick_roll {};
+            class collective: main_rotor_spin {};
         };
     };
 };
