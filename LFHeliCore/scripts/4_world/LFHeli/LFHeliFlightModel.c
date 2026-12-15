@@ -99,6 +99,7 @@ class LFHeliFlightModel
         float pendulumRoll;
         float pendulumDeltaRoll;
         float yawTauScale;
+        bool needsForwardProjection;
         vector orientationBasis[3];
         vector fwdFlat;
         vector rightFlat;
@@ -138,17 +139,18 @@ class LFHeliFlightModel
         // positive pitch target and +vRight gets -KTilt*vRight to brake the drift.
         if (tuning.AutoHoverMode >= 1)
         {
-            // Matrix [2] is the heli forward axis and [0] is the heli right axis.
-            Math3D.YawPitchRollMatrix(snap.m_Orient, orientationBasis);
-            fwdFlat = Vector(orientationBasis[2][0], 0, orientationBasis[2][2]);
-            rightFlat = Vector(orientationBasis[0][0], 0, orientationBasis[0][2]);
-            fwdLen = Math.Sqrt(fwdFlat[0] * fwdFlat[0] + fwdFlat[2] * fwdFlat[2]);
-            rightLen = Math.Sqrt(rightFlat[0] * rightFlat[0] + rightFlat[2] * rightFlat[2]);
+            // Build the shared basis only if a released axis will use it.
+            needsForwardProjection = !pitchActive && tuning.AutoHoverPitchAxis >= 1;
+            if (needsForwardProjection || !rollActive)
+                Math3D.YawPitchRollMatrix(snap.m_Orient, orientationBasis);
+
             if (!pitchActive)
             {
                 cmdPitchRate = 0;
-                if (tuning.AutoHoverPitchAxis >= 1)
+                if (needsForwardProjection)
                 {
+                    fwdFlat = Vector(orientationBasis[2][0], 0, orientationBasis[2][2]);
+                    fwdLen = Math.Sqrt(fwdFlat[0] * fwdFlat[0] + fwdFlat[2] * fwdFlat[2]);
                     if (fwdLen >= 0.001)
                     {
                         fwdFlat = fwdFlat * (1.0 / fwdLen);
@@ -164,6 +166,8 @@ class LFHeliFlightModel
             if (!rollActive)
             {
                 cmdRollRate = 0;
+                rightFlat = Vector(orientationBasis[0][0], 0, orientationBasis[0][2]);
+                rightLen = Math.Sqrt(rightFlat[0] * rightFlat[0] + rightFlat[2] * rightFlat[2]);
                 if (!inputs.m_Recover)
                 {
                     rollTargetDeg = 0;
