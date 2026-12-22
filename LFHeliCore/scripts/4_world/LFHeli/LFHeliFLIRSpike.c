@@ -24,8 +24,10 @@ static const vector LFHELI_FLIR_F0_LOCAL_OFFSET = "-0.002800 1.675500 2.843300";
 // Length is the aim lever arm; 10 m keeps VectorToAngles well conditioned.
 static const vector LFHELI_FLIR_F0_NOSE_DIR_MS = "0 0 10";
 // Aim lever arm in metres. Only sets how far ahead the aim point is placed; the direction
-// carries the angle, so this value never changes where the sight looks.
-static const float LFHELI_FLIR_AIM_LEVER_M = 10.0;
+// carries the angle, so this value never changes where the sight looks. It is long because
+// the camera gets the eye and the aim point as world positions, and those resolve about
+// 1 mm: over 10 m the rounding shook the picture by about a pixel at x8.
+static const float LFHELI_FLIR_AIM_LEVER_M = 1000.0;
 static const float LFHELI_FLIR_F0_ENTER_TIMEOUT_S = 5.0;
 static const float LFHELI_FLIR_F0_EXIT_TIMEOUT_S = 5.0;
 static const int LFHELI_FLIR_F0_WATCHDOG_MS = 250;
@@ -823,9 +825,10 @@ class LFHeliFLIRClientSession
     protected LFHeli_Base m_HeliRef;
     // Kept declared but never assigned: the sight no longer owns a Camera entity.
     protected Camera m_Camera;
-    // Pose handed to the modded vehicle camera each tick, in world space.
-    protected static vector s_ViewEyeWS;
-    protected static vector s_ViewAimWS;
+    // Eye and aim point of the sight in the MODEL space of the airframe, where only the pan
+    // moves them. LFHeliFLIRViewPose puts them in the world.
+    protected static vector s_ViewEyeMS;
+    protected static vector s_ViewAimMS;
     protected static bool s_ViewActive;
     protected bool m_PendingEnter;
     protected bool m_ActivationPending;
@@ -1419,7 +1422,6 @@ class LFHeliFLIRClientSession
         vector localDir;
         vector worldDir;
         vector dirAngles;
-        vector heliTM[4];
         float yawRad;
         float pitchRad;
         float baseYaw;
@@ -1433,7 +1435,6 @@ class LFHeliFLIRClientSession
         if (!m_HeliRef)
             return;
 
-        cameraPosition = m_HeliRef.ModelToWorld(LFHELI_FLIR_F0_LOCAL_OFFSET);
         // The aim direction is built in MODEL space from the pan angles and then rotated
         // into the world by the hull's own basis, so the pan is part of the direction
         // instead of a correction bolted onto angles nobody reads. R24 transformed a fixed
@@ -1446,16 +1447,10 @@ class LFHeliFLIRClientSession
         localDir[0] = Math.Cos(pitchRad) * Math.Sin(yawRad);
         localDir[1] = Math.Sin(pitchRad);
         localDir[2] = Math.Cos(pitchRad) * Math.Cos(yawRad);
-        m_HeliRef.GetTransform(heliTM);
-        worldDir = heliTM[0] * localDir[0] + heliTM[1] * localDir[1] + heliTM[2] * localDir[2];
-        worldDir = worldDir.Normalized();
-        aimPosition = cameraPosition + worldDir * LFHELI_FLIR_AIM_LEVER_M;
-        dirAngles = worldDir.VectorToAngles();
-        baseYaw = dirAngles[0];
 
         // Read by the modded DayZPlayerCamera1stPersonVehicle; no Camera entity involved.
-        s_ViewEyeWS = cameraPosition;
-        s_ViewAimWS = aimPosition;
+        s_ViewEyeMS = LFHELI_FLIR_F0_LOCAL_OFFSET;
+        s_ViewAimMS = s_ViewEyeMS + localDir * LFHELI_FLIR_AIM_LEVER_M;
 
         // One-shot geometry probe (2026-08-19). Two pieces of visual evidence disagree about
         // which way this model faces, and the eye point was derived from the p3d assuming the
@@ -1465,6 +1460,11 @@ class LFHeliFLIRClientSession
         if (!m_CamProbeDone)
         {
             m_CamProbeDone = true;
+            cameraPosition = m_HeliRef.ModelToWorld(s_ViewEyeMS);
+            aimPosition = m_HeliRef.ModelToWorld(s_ViewAimMS);
+            worldDir = aimPosition - cameraPosition;
+            dirAngles = worldDir.VectorToAngles();
+            baseYaw = dirAngles[0];
             heliPos = m_HeliRef.GetPosition();
             zPlus = m_HeliRef.ModelToWorld("0 0 5");
             zMinus = m_HeliRef.ModelToWorld("0 0 -5");
@@ -2023,12 +2023,20 @@ class LFHeliFLIRClientSession
 
     // Read by the modded vehicle camera. Static because the camera class has no route to
     // the session instance, and there is at most one local session by construction.
+    // The world pose is worked out here, on the hull as it stands now. The camera asks after
+    // the mission tick, when the hull has already moved on: a pose kept from the tick left the
+    // eye behind in flight, looking into the mast and the canopy.
     static bool LFHeliFLIRViewPose(out vector eyeWS, out vector aimWS)
     {
+        vector heliTM[4];
+
         if (!s_ViewActive)
             return false;
-        eyeWS = s_ViewEyeWS;
-        aimWS = s_ViewAimWS;
+        if (!s_Instance || !s_Instance.m_HeliRef)
+            return false;
+        s_Instance.m_HeliRef.GetTransform(heliTM);
+        eyeWS = s_ViewEyeMS.Multiply4(heliTM);
+        aimWS = s_ViewAimMS.Multiply4(heliTM);
         return true;
     }
 
