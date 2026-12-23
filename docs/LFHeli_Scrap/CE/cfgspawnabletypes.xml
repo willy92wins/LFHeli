@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<spawnabletypes>
+    <type name="LFHeli_Scrap">
+        <damage min="0.0" max="0.0"/>
+        <attachments chance="1.00">
+            <item name="CarBattery" chance="1.00"/>
+        </attachments>
+        <attachments chance="1.00">
+            <item name="SparkPlug" chance="1.00"/>
+        </attachments>
+        <attachments chance="1.00">
+            <item name="LFScrap_Magnet" chance="1.00"/>
+        </attachments>
+        <attachments chance="1.00">
+            <item name="LFScrap_Crop" chance="1.00"/>
+        </attachments>
+        <attachments chance="1.00">
+            <item name="LFScrap_Sides" chance="1.00"/>
+        </attachments>
+        <attachments chance="1.00">
+            <item name="LFScrap_FT" chance="1.00"/>
+        </attachments>
+    </type>
+    <type name="LFScrap_Magnet">
+        <damage min="0.0" max="0.0"/>
+    </type>
+    <type name="LFScrap_Crop">
+        <damage min="0.0" max="0.0"/>
+    </type>
+    <type name="LFScrap_Sides">
+        <damage min="0.0" max="0.0"/>
+    </type>
+    <type name="LFScrap_FT">
+        <damage min="0.0" max="0.0"/>
+    </type>
+</spawnabletypes>

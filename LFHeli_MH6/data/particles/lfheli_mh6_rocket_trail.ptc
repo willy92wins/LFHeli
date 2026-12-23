@@ -1,0 +1,38 @@
+EffectDef {
+ Emitors {
+  EmitorDef smoke {
+   ShapeType Box
+   ShapeSize 0.12 8 0.12
+   MaxNum 440
+   BirthRate 360
+   BirthRateRND 0
+   Offset 0 4.3 0
+   Material "{06C185200574A055}Graphics/Particles/materials/smoke/smoke_cloud_01_b_trans_roadflare_01.emat"
+   SizeMultiplier 1
+   SizeRND 0.3
+   RandomRotDir 1
+   RotMultiplier 25
+   RandomAngle 1
+   Velocity 1
+   VelocityRND 0.8
+   VelAffect 0
+   AirResistance 2
+   AirResistanceRND 1
+   GravityMultiply -0.01
+   Wind 1
+   RandomFrame 1
+   LifeTime 3.2
+   LifeTimeRND 0.8
+   Color {
+    0 1 0.97 0.92 0.15 0.88 0.88 0.88 1 0.7 0.7 0.7
+   }
+   Alpha {
+    0 0 0.03 0.5 0.3 0.3 1 0
+   }
+   Size {
+    0 0.25 0.1 0.6 0.4 1.2 1 2
+   }
+   Repeat 1
+  }
+ }
+}

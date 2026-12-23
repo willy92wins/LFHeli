@@ -1,0 +1,40 @@
+# V-22 Osprey
+
+A tiltrotor with two flight seats, eight troop seats and a cargo hold. Load it after the core on the server and on every
+client: `-mod=@LFHeliCore;@LFHeli_V22`. The class is `LFHeli_V22`.
+
+A new airframe needs a `CarBattery`, a `SparkPlug`, a `CarRadiator`, two `HeadlightH7` and fuel. The tank holds 240 L,
+about one hour of flight.
+
+## Flying
+
+It flies with the controls of the core. The nacelles are a picture of the flight and do not change how it handles: they
+start to tilt above 40 km/h and 6 m of height, are fully tilted at 150 km/h, and come back up near the ground.
+
+Copy [`examples/tuning/LFHeli_V22.json`](../examples/tuning/LFHeli_V22.json) to `$profile:LFHeli/` with the server
+stopped.
+
+## Ramp and seats
+
+- The ramp opens from the side of the rear entrance, with the engine off, the aircraft at rest and every seat empty. The
+  pilot and the copilot can also work it from their seats.
+- The troop seats need the ramp open to get in or out. The pilot and the copilot reach their seats from the aisle, also
+  with the ramp closed.
+- People can stand in the hold while it flies.
+
+## Carrying a quad
+
+The hold takes one LFQuad, which is another mod and is optional.
+
+1. Drive it up the ramp to the marks on the floor, stop the engine and get off.
+2. On foot, look at the quad or at the floor marks and use **Asegurar quad** (secure). Four orange straps hold it.
+3. Close the ramp and fly. The engine of the V-22 does not start with a loose quad in the hold.
+4. After landing, stop the engine, open the ramp, leave every seat empty and use **Soltar quad** (release).
+
+The quad has to be whole, aligned with the marks, empty and with its four wheels. **Unload it before a server restart or
+before storing the V-22 in a virtual garage**: the link between both vehicles is not saved.
+
+## Model
+
+`LFHeli_V22.p3d` is an editable MLOD model. Keep the prefix `LFHeli_V22` and binarize it with `model.cfg`. The nearest
+level of detail has about 65,000 triangles and the farthest about 550.

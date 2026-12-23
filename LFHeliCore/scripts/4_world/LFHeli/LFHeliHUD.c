@@ -37,9 +37,10 @@ class LFHeliHUD
     static const float TAU_GS = 0.18;
     static const float NUM_REFRESH_S = 0.2;
     static const float PIPPER_RANGE_M = 300.0;
-    // The aim ray is re-cast at most this often; the cached world point is
-    // reprojected every frame so the crosshair still tracks the view smoothly.
+    // The aim ray is re-cast at most this often and only tells how far the boresight
+    // meets the world. That distance is eased, so crossing an edge slides the crosshair.
     static const float PIPPER_RAY_INTERVAL_S = 0.05;
+    static const float TAU_PIPPER_DEPTH = 0.08;
     // Visible crosshair is top-left POT-padded inside the 256x128 widget
     // (art 144x72, ring/cross at 72,36). Tick must pin THAT point, not
     // widget-box center. Layout rest pose 888,504 already assumed this.
@@ -47,6 +48,10 @@ class LFHeliHUD
     static const float PIPPER_TEX_H = 128.0;
     static const float PIPPER_ART_CX = 72.0;
     static const float PIPPER_ART_CY = 36.0;
+
+    static const int AMMO_SEGMENTS = 14;   // two rows of seven: left side above, right side below
+    static const int AMMO_ROW = 7;
+    static const int WARN_AMMO = 4;
 
     // Glass-probe screen-space guards. GetScreenPosRelative returns x/y as a
     // 0..1 screen fraction and z as the camera-to-point distance in metres
@@ -64,6 +69,8 @@ class LFHeliHUD
     protected Widget m_GsFill;
     protected Widget m_FuelIcon;
     protected Widget m_Pipper;
+    protected Widget m_AmmoBlock;
+    protected TextWidget m_AmmoValue;
     protected TextWidget m_HdgValue;
     protected TextWidget m_AltValue;
     protected TextWidget m_VsValue;
@@ -73,6 +80,7 @@ class LFHeliHUD
     protected ref array<Widget> m_SecondaryWidgets;
     protected ref array<Widget> m_TrackWidgets;
     protected ref array<Widget> m_FuelSegs;
+    protected ref array<Widget> m_AmmoSegs;
 
     protected LFHeli_Base m_CurrentHeli;
     protected bool m_Visible;
@@ -100,13 +108,20 @@ class LFHeliHUD
     protected int m_LastGsPx;
     protected int m_LastAltPx;
     protected int m_LastCompassPx;
-    protected int m_LastPipperX;
-    protected int m_LastPipperY;
+    protected int m_LastAmmoKey;
+    protected float m_LastPipperX;
+    protected float m_LastPipperY;
     protected int m_LastPipperShown;
     protected float m_PipperRayAccum;
     protected bool m_PipperRayValid;
     protected bool m_PipperRayHit;
-    protected vector m_PipperRayPoint;
+    protected float m_PipperNear;      // one over the distance of the last ray
+    protected float m_PipperNearNow;   // the same, eased
+    protected vector m_PipperEye;      // camera the crosshair was last placed for
+    protected vector m_PipperLook;
+#ifdef DIAG
+    protected int m_AimProbeLeft = -1;
+#endif
 
     static void Init(Widget parent)
     {
@@ -136,6 +151,7 @@ class LFHeliHUD
         m_SecondaryWidgets = new array<Widget>();
         m_TrackWidgets = new array<Widget>();
         m_FuelSegs = new array<Widget>();
+        m_AmmoSegs = new array<Widget>();
         ResetCache();
 
         if (!parent || !GetGame() || !GetGame().GetWorkspace())
@@ -262,7 +278,30 @@ class LFHeliHUD
         if (m_FuelSegs.Count() != FUEL_SEGMENTS)
             ok = false;
 
+        ResolveAmmo();
         return ok;
+    }
+
+    // Not required: without its widgets the HUD simply shows no ammunition.
+    protected void ResolveAmmo()
+    {
+        int i;
+        string segmentName;
+        Widget segment;
+
+        m_AmmoValue = TextWidget.Cast(m_Root.FindAnyWidget("AmmoValue"));
+        ConfigureText(m_AmmoValue);
+        for (i = 0; i < AMMO_SEGMENTS; i++)
+        {
+            segmentName = "AmmoSeg" + i.ToString();
+            segment = m_Root.FindAnyWidget(segmentName);
+            if (segment)
+                m_AmmoSegs.Insert(segment);
+        }
+        if (!m_AmmoValue || m_AmmoSegs.Count() != AMMO_SEGMENTS)
+            return;
+        AddNamedText(m_SecondaryWidgets, "AmmoLabel");
+        m_AmmoBlock = m_Root.FindAnyWidget("AmmoBlock");
     }
 
     protected bool AddFuelSegment(Widget fuelSegment)
@@ -324,6 +363,8 @@ class LFHeliHUD
         m_GsFill = null;
         m_FuelIcon = null;
         m_Pipper = null;
+        m_AmmoBlock = null;
+        m_AmmoValue = null;
         m_HdgValue = null;
         m_AltValue = null;
         m_VsValue = null;
@@ -340,6 +381,8 @@ class LFHeliHUD
             m_TrackWidgets.Clear();
         if (m_FuelSegs)
             m_FuelSegs.Clear();
+        if (m_AmmoSegs)
+            m_AmmoSegs.Clear();
     }
 
     protected void ResetCache()
@@ -356,6 +399,7 @@ class LFHeliHUD
         m_LastGsPx = -99999;
         m_LastAltPx = -99999;
         m_LastCompassPx = -99999;
+        m_LastAmmoKey = -99999;
         m_LastPipperX = -99999;
         m_LastPipperY = -99999;
         m_LastPipperShown = -1;
@@ -439,69 +483,22 @@ class LFHeliHUD
         m_Hdg = m_Hdg + headingDelta * (1.0 - kHdg);
         NormalizeHeading();
 
-        // Project the first world contact along the tail-to-nose boresight, or the
-        // range endpoint when clear. The ray is throttled; the cached world point
-        // is reprojected every frame so the crosshair still tracks the camera.
-        // Airframes that declare no boresight points (lfheliPipper*MS) skip the
-        // ray entirely; with projZ left at -1 the crosshair stays hidden.
-        float projZ = -1.0;
-        bool hasPipper = heli.LFHeliHasPipper();
-        if (!hasPipper)
-            m_PipperRayValid = false;
-        if (engineOn && hasPipper)
+        // Airframes that declare no boresight points (lfheliPipper*MS) have no crosshair.
+        bool pipperVisible = false;
+        if (engineOn && heli.LFHeliHasPipper())
         {
-            m_PipperRayAccum = m_PipperRayAccum + dt;
-            bool castRay = !m_PipperRayValid || m_PipperRayAccum >= PIPPER_RAY_INTERVAL_S;
-            if (castRay)
-            {
-                m_PipperRayAccum = 0;
-                vector pipperOrigin = heli.ModelToWorld(heli.LFHeliPipperNoseMS());
-                vector pipperTailW = heli.ModelToWorld(heli.LFHeliPipperTailMS());
-                vector pipperDir = pipperOrigin - pipperTailW;
-                pipperDir.Normalize();
-                vector pipperEnd = pipperOrigin + pipperDir * PIPPER_RANGE_M;
-                vector contactPos;
-                vector contactDir;
-                int contactComponent;
-                m_PipperRayHit = DayZPhysics.RaycastRV(pipperOrigin, pipperEnd, contactPos, contactDir, contactComponent, NULL, NULL, heli, false, false);
-                m_PipperRayPoint = pipperEnd;
-                if (m_PipperRayHit)
-                    m_PipperRayPoint = contactPos;
-                m_PipperRayValid = true;
-            }
-
-            vector screen = GetGame().GetScreenPos(m_PipperRayPoint);
-            projZ = screen[2];
-            if (projZ > 0)
-            {
-                float pipperW;
-                float pipperH;
-                m_Pipper.GetScreenSize(pipperW, pipperH);
-                int pipperX = Math.Round(screen[0] - pipperW * (PIPPER_ART_CX / PIPPER_TEX_W));
-                int pipperY = Math.Round(screen[1] - pipperH * (PIPPER_ART_CY / PIPPER_TEX_H));
-                if (pipperX != m_LastPipperX || pipperY != m_LastPipperY)
-                {
-                    m_LastPipperX = pipperX;
-                    m_LastPipperY = pipperY;
-                    m_Pipper.SetScreenPos(pipperX, pipperY);
-                }
-                EmitPipperAlignProbe(heli, screen, pipperX, pipperY, pipperW, pipperH, m_PipperRayPoint, m_PipperRayHit);
-            }
+            MeasurePipper(heli, dt);
+            pipperVisible = PlacePipper(heli, "U");
         }
+        else
+            m_PipperRayValid = false;
 
         UpdateCompass();
         UpdateAltTape();
         UpdateVsBar();
         ApplyPalette(engineOn);
-        bool pipperVisible = engineOn && projZ > 0;
-        int pipperShown = 0;
-        if (pipperVisible)
-            pipperShown = 1;
-        if (pipperShown != m_LastPipperShown)
-        {
-            m_LastPipperShown = pipperShown;
-            m_Pipper.Show(pipperVisible);
-        }
+        ShowPipper(pipperVisible);
+        UpdateAmmo(heli, engineOn);
         RunGlassProbe(heli);
 
         m_NumAccum = m_NumAccum + dt;
@@ -610,6 +607,155 @@ class LFHeliHUD
         }
     }
 
+    // The mission tick runs before the simulation, so its hull and its camera are still
+    // those of the last picture. Once both have moved on, the crosshair is placed again
+    // for the picture about to be drawn. Vanilla places its own crosshair here as well.
+    void PostTick()
+    {
+        if (!m_Root || !m_Visible || !m_CurrentHeli || !m_PipperRayValid)
+            return;
+        if (GetGame().GetCurrentCameraPosition() == m_PipperEye && GetGame().GetCurrentCameraDirection() == m_PipperLook)
+            return;
+        ShowPipper(PlacePipper(m_CurrentHeli, "P"));
+    }
+
+    // How far the boresight meets the world. One over the distance is what moves the
+    // crosshair on the screen, so that is what gets eased.
+    protected void MeasurePipper(LFHeli_Base heli, float dt)
+    {
+        m_PipperRayAccum = m_PipperRayAccum + dt;
+        if (!m_PipperRayValid || m_PipperRayAccum >= PIPPER_RAY_INTERVAL_S)
+        {
+            vector origin;
+            vector ahead;
+            vector contact;
+            heli.LFHeliBoresight(origin, ahead);
+            m_PipperRayHit = LFHeli_Base.LFHeliTrace(origin, origin + ahead * PIPPER_RANGE_M, heli, contact);
+            m_PipperNear = 1.0 / Math.Max(vector.Distance(origin, contact), 1.0);
+            if (!m_PipperRayValid)
+                m_PipperNearNow = m_PipperNear;
+            m_PipperRayAccum = 0;
+            m_PipperRayValid = true;
+        }
+        m_PipperNearNow = m_PipperNear + (m_PipperNearNow - m_PipperNear) * Math.Pow(Math.EULER, -dt / TAU_PIPPER_DEPTH);
+    }
+
+    // Puts the crosshair on the boresight of the hull as it stands now. False when that
+    // point is behind the camera.
+    protected bool PlacePipper(LFHeli_Base heli, string hook)
+    {
+        vector origin;
+        vector ahead;
+        heli.LFHeliBoresight(origin, ahead);
+        vector point = origin + ahead * (1.0 / m_PipperNearNow);
+        m_PipperEye = GetGame().GetCurrentCameraPosition();
+        m_PipperLook = GetGame().GetCurrentCameraDirection();
+        vector screen = GetGame().GetScreenPos(point);
+        if (screen[2] <= 0)
+            return false;
+
+        // Fractions of a pixel are kept: rounded, a slow drift would advance in steps.
+        float width;
+        float height;
+        m_Pipper.GetScreenSize(width, height);
+        float x = screen[0] - width * (PIPPER_ART_CX / PIPPER_TEX_W);
+        float y = screen[1] - height * (PIPPER_ART_CY / PIPPER_TEX_H);
+        if (Math.AbsFloat(x - m_LastPipperX) > 0.02 || Math.AbsFloat(y - m_LastPipperY) > 0.02)
+        {
+            m_LastPipperX = x;
+            m_LastPipperY = y;
+            m_Pipper.SetScreenPos(x, y);
+        }
+        EmitPipperAlignProbe(heli, screen, x, y, width, height, point, m_PipperRayHit);
+        EmitAimProbe(hook, origin, ahead, screen);
+        return true;
+    }
+
+    protected void ShowPipper(bool visible)
+    {
+        int shown = 0;
+        if (visible)
+            shown = 1;
+        if (shown == m_LastPipperShown)
+            return;
+        m_LastPipperShown = shown;
+        m_Pipper.Show(visible);
+    }
+
+    protected void UpdateAmmo(LFHeli_Base heli, bool engineOn)
+    {
+        if (!m_AmmoBlock)
+            return;
+        int left;
+        int right;
+        int perSide;
+        bool armed = heli.LFHeliHudAmmo(left, right, perSide) && perSide > 0;
+        int key = -1;
+        if (armed)
+            key = left * 1000 + right * 10;
+        if (armed && engineOn)
+            key = key + 1;
+        if (key == m_LastAmmoKey)
+            return;
+        m_LastAmmoKey = key;
+        m_AmmoBlock.Show(armed);
+        if (!armed)
+            return;
+
+        int total = left + right;
+        int onColor = COL_OFF;
+        int offColor = COL_OFF;
+        if (engineOn)
+        {
+            onColor = COL_WHITE;
+            offColor = COL_TRACK;
+            if (total <= WARN_AMMO)
+                onColor = COL_AMBER;
+            if (total == 0)
+                onColor = COL_RED;
+        }
+        m_AmmoValue.SetText(total.ToString());
+        m_AmmoValue.SetColor(onColor);
+        PaintAmmoRow(0, left, perSide, onColor, offColor);
+        PaintAmmoRow(AMMO_ROW, right, perSide, onColor, offColor);
+    }
+
+    protected void PaintAmmoRow(int first, int count, int full, int onColor, int offColor)
+    {
+        int lit = Math.Ceil(count * AMMO_ROW / (full * 1.0));
+        int i;
+        for (i = 0; i < AMMO_ROW; i++)
+        {
+            if (i < lit)
+                m_AmmoSegs.Get(first + i).SetColor(onColor);
+            else
+                m_AmmoSegs.Get(first + i).SetColor(offColor);
+        }
+    }
+
+    // One line per placement: hook (U mission tick, P after the simulation), clock,
+    // camera, boresight and where the crosshair went. Opt-in, for a limited run.
+    protected void EmitAimProbe(string hook, vector origin, vector ahead, vector screen)
+    {
+#ifdef DIAG
+        string value;
+        if (m_AimProbeLeft == -1)
+        {
+            m_AimProbeLeft = 0;
+            if (GetGame().CommandlineGetParam("lfheliAimProbe", value))
+                m_AimProbeLeft = 24000;
+        }
+        if (m_AimProbeLeft <= 0)
+            return;
+        m_AimProbeLeft = m_AimProbeLeft - 1;
+        string line = "[LFHELI-AIM] " + hook + " " + GetGame().GetTickTime().ToString();
+        line = line + " " + m_PipperEye.ToString(false) + " " + m_PipperLook.ToString(false);
+        line = line + " " + origin.ToString(false) + " " + ahead.ToString(false);
+        line = line + " " + screen.ToString(false) + " " + m_PipperNear.ToString();
+        Print(line);
+#endif
+    }
+
     // Diagnostic probes are opt-in: the bench launches the client with
     // -lfheliFlightProbes and no production tool parses these labels. Resolved
     // once on first use, same pattern as LFHeli_Base's flight probes.
@@ -627,7 +773,7 @@ class LFHeliHUD
         return s_FlightProbesEnabled;
     }
 
-    protected void EmitPipperAlignProbe(LFHeli_Base heli, vector aimScreen, int widgetX, int widgetY, float widgetW, float widgetH, vector impactPoint, bool impactHit)
+    protected void EmitPipperAlignProbe(LFHeli_Base heli, vector aimScreen, float widgetX, float widgetY, float widgetW, float widgetH, vector impactPoint, bool impactHit)
     {
         if (!LFHeliHUD.FlightProbesEnabled())
             return;

@@ -3,9 +3,8 @@
 //
 // HH-60G Pave Hawk (GTA import) as a CONTENT PACK on top of LFHeliCore.
 // requiredAddons LFHeliCore for the flight logic + the LFHeli_Placeholder base
-// class + its script binding. This PBO only adds the concrete CfgVehicles class
-// plus the HH-60G model/textures/proxies. No scripts, no CfgMods (those live in
-// LFHeliCore).
+// class + its script binding. The two prototype classes keep their original wiring.
+// Only the Armed class adds the side gunners.
 //
 // Internal PBO prefix is LFHeli_HH60G (UNIQUE — migration rule #2): the .p3d embed
 // proxy/material paths against \LFHeli_HH60G\... so they resolve under this prefix
@@ -18,19 +17,173 @@ class CfgPatches
 {
     class LFHeli_HH60G_Pack
     {
-        units[] = {"LFHeli_HH60G"};
+        units[] = {"LFHeli_HH60G","LFHeli_HH60G_V18","LFHeli_HH60G_Armed", "LFHH_Door_1", "LFHH_Door_2", "LFHH_Door_3", "LFHH_Door_4"};
         weapons[] = {};
         requiredVersion = 0.1;
         // LFHeliCore provides LFHeli_Placeholder (config base + script binding)
         // and pulls in the DZ_* wheeled-vehicle addons transitively.
-        requiredAddons[] = {"LFHeliCore"};
+        requiredAddons[] = {"LFHeliCore","DZ_Weapons_Ammunition","DZ_Weapons_Projectiles"};
         author = "LF";
-        version = "0.1.0";
+        version = "0.2.0";
+    };
+};
+
+class CfgMods
+{
+    class LFHeli_HH60G
+    {
+        dir = "LFHeli_HH60G";
+        name = "LFHeli | HH-60G Pave Hawk";
+        type = "mod";
+        inputs = "LFHeli_HH60G/inputs.xml";
+        dependencies[] = {"Game", "World", "Mission"};
+        class defs
+        {
+            class worldScriptModule
+            {
+                value = "";
+                files[] = {"LFHeli_HH60G/scripts/4_World"};
+            };
+            class missionScriptModule
+            {
+                value = "";
+                files[] = {"LFHeli_HH60G/scripts/5_Mission"};
+            };
+        };
+    };
+};
+
+class CfgSoundShaders
+{
+    class LFHH_DoorGun_Shader
+    {
+        samples[] =
+        {
+            {"DZ\sounds\weapons\firearms\fn_fal\fnfal_close_shot_01",1},
+            {"DZ\sounds\weapons\firearms\fn_fal\fnfal_close_shot_02",1},
+            {"DZ\sounds\weapons\firearms\fn_fal\fnfal_close_shot_03",1}
+        };
+        volume = 0.62;
+        range = 285;
+        rangeCurve[] = {{0,1},{16,0.82},{70,0.35},{180,0.12},{285,0}};
+    };
+};
+class CfgSoundSets
+{
+    class LFHH_DoorGun_Set
+    {
+        soundShaders[] = {"LFHH_DoorGun_Shader"};
+        spatial = 1;
+        loop = 0;
+        doppler = 0;
+    };
+};
+
+class CfgSlots
+{
+    class Slot_LFHH_Door_1
+    {
+        name = "LFHH_Door_1";
+        displayName = "$STR_LFHH_LEFTFRONT";
+        selection = "door_1";
+        ghostIcon = "set:dayz_inventory image:doorfront";
+    };
+    class Slot_LFHH_Door_2
+    {
+        name = "LFHH_Door_2";
+        displayName = "$STR_LFHH_RIGHTFRONT";
+        selection = "door_2";
+        ghostIcon = "set:dayz_inventory image:doorfront";
+    };
+    class Slot_LFHH_Door_3
+    {
+        name = "LFHH_Door_3";
+        displayName = "$STR_LFHH_LEFTSLIDE";
+        selection = "door_3";
+        ghostIcon = "set:dayz_inventory image:doorfront";
+    };
+    class Slot_LFHH_Door_4
+    {
+        name = "LFHH_Door_4";
+        displayName = "$STR_LFHH_RIGHTSLIDE";
+        selection = "door_4";
+        ghostIcon = "set:dayz_inventory image:doorfront";
+    };
+};
+
+class CfgNonAIVehicles
+{
+    class ProxyVehiclePart;
+    class ProxyPH_door_1 : ProxyVehiclePart
+    {
+        scope = 2;
+        model = "\LFHeli_HH60G\models\PH_door_1.p3d";
+        inventorySlot = "LFHH_Door_1";
+    };
+    class ProxyPH_door_2 : ProxyVehiclePart
+    {
+        scope = 2;
+        model = "\LFHeli_HH60G\models\PH_door_2.p3d";
+        inventorySlot = "LFHH_Door_2";
+    };
+    class ProxyPH_door_3 : ProxyVehiclePart
+    {
+        scope = 2;
+        model = "\LFHeli_HH60G\models\PH_door_3.p3d";
+        inventorySlot = "LFHH_Door_3";
+    };
+    class ProxyPH_door_4 : ProxyVehiclePart
+    {
+        scope = 2;
+        model = "\LFHeli_HH60G\models\PH_door_4.p3d";
+        inventorySlot = "LFHH_Door_4";
     };
 };
 
 class CfgVehicles
 {
+    class CarDoor;
+    class LFHH_Door_1 : CarDoor
+    {
+        scope = 2;
+        displayName = "$STR_LFHH_LEFTFRONT";
+        descriptionShort = "$STR_LFHH_REPLACE";
+        model = "\LFHeli_HH60G\models\PH_door_1.p3d";
+        inventorySlot[] = {"LFHH_Door_1"};
+        weight = 15000;
+        rotationFlags = 8;
+    };
+    class LFHH_Door_2 : CarDoor
+    {
+        scope = 2;
+        displayName = "$STR_LFHH_RIGHTFRONT";
+        descriptionShort = "$STR_LFHH_REPLACE";
+        model = "\LFHeli_HH60G\models\PH_door_2.p3d";
+        inventorySlot[] = {"LFHH_Door_2"};
+        weight = 15000;
+        rotationFlags = 8;
+    };
+    class LFHH_Door_3 : CarDoor
+    {
+        scope = 2;
+        displayName = "$STR_LFHH_LEFTSLIDE";
+        descriptionShort = "$STR_LFHH_REPLACE";
+        model = "\LFHeli_HH60G\models\PH_door_3.p3d";
+        inventorySlot[] = {"LFHH_Door_3"};
+        weight = 15000;
+        rotationFlags = 8;
+    };
+    class LFHH_Door_4 : CarDoor
+    {
+        scope = 2;
+        displayName = "$STR_LFHH_RIGHTSLIDE";
+        descriptionShort = "$STR_LFHH_REPLACE";
+        model = "\LFHeli_HH60G\models\PH_door_4.p3d";
+        inventorySlot[] = {"LFHH_Door_4"};
+        weight = 15000;
+        rotationFlags = 8;
+    };
+
     class LFHeli_Placeholder;   // external base (LFHeliCore)
     class Crew;                 // nested Crew override base (same config scope)
 
@@ -90,5 +243,207 @@ class CfgVehicles
     {
         displayName = "HH-60G [V18] 49 piezas, 15 sub-p3d, 277.889 tris";
         model = "\LFHeli_HH60G\models\V_V18.p3d";
+    };
+
+    class SimulationModule;
+    class LFHeli_HH60G_Armed : LFHeli_HH60G
+    {
+        scope = 2;
+        displayName = "HH-60G Pave Hawk | M240";
+        descriptionShort = "$STR_LFHH_DESC";
+        model = "\LFHeli_HH60G\models\PaveHawk.p3d";
+        lfheliAglOriginShiftM = 0;
+        lfheliHasFlir = 0;
+        // A released bank stays, cruise drag for a 180 km/h top speed, one flight hour per tank.
+        lfheliRollHold = 1;
+        lfheliCruiseDrag = 0.0024;
+        lfheliPredictCollective = 1;
+        lfheliFuelHours = 1;
+        fuelCapacity = 150;
+        attachments[] = {"CarBattery", "SparkPlug", "Reflector_1_1", "Reflector_2_1", "LFHH_Door_1", "LFHH_Door_2", "LFHH_Door_3", "LFHH_Door_4"};
+        hiddenSelections[] = {};
+        hiddenSelectionsTextures[] = {};
+        hiddenSelectionsMaterials[] = {};
+        class Cargo
+        {
+            itemsCargoSize[] = {10,6};
+            allowOwnedCargoManipulation = 1;
+        };
+        class GUIInventoryAttachmentsProps
+        {
+            class Engine
+            {
+                name = "$STR_attachment_Engine0";
+                description = "";
+                icon = "set:dayz_inventory image:cat_vehicle_engine";
+                attachmentSlots[] = {"CarBattery", "SparkPlug"};
+            };
+            class Body
+            {
+                name = "$STR_LFHH_LIGHT";
+                description = "";
+                icon = "set:dayz_inventory image:cat_vehicle_body";
+                attachmentSlots[] = {"Reflector_1_1", "Reflector_2_1"};
+            };
+            class Doors
+            {
+                name = "$STR_LFHH_DOORS";
+                description = "";
+                icon = "set:dayz_inventory image:cat_vehicle_body";
+                attachmentSlots[] = {"LFHH_Door_1", "LFHH_Door_2", "LFHH_Door_3", "LFHH_Door_4"};
+            };
+        };
+        // Preserve the names consumed by CarScript while replacing the inherited
+        // road-car zones and paint. The exposed rotor targets are the actual hubs.
+        class DamageSystem
+        {
+            class GlobalHealth
+            {
+                class Health
+                {
+                    hitpoints = 1000;
+                    healthLevels[] = {{1,{}},{0.7,{}},{0.5,{}},{0.3,{}},{0,{}}};
+                };
+            };
+            class DamageZones
+            {
+                class Chassis
+                {
+                    displayName = "$STR_LFHH_FUSELAGE";
+                    fatalInjuryCoef = -1;
+                    componentNames[] = {"dmgZone_chassis"};
+                    memoryPoints[] = {"dmgZone_chassis"};
+                    class Health
+                    {
+                        hitpoints = 1500;
+                        transferToGlobalCoef = 0.8;
+                        healthLevels[] = {{1,{}},{0.7,{}},{0.5,{}},{0.3,{}},{0,{}}};
+                    };
+                    inventorySlots[] = {};
+                    inventorySlotsCoefs[] = {};
+                };
+                class Engine
+                {
+                    displayName = "$STR_LFHH_ENGINE";
+                    fatalInjuryCoef = -1;
+                    componentNames[] = {"dmgZone_engine"};
+                    memoryPoints[] = {"dmgZone_engine"};
+                    class Health
+                    {
+                        hitpoints = 1000;
+                        transferToGlobalCoef = 0;
+                        healthLevels[] = {{1,{}},{0.7,{}},{0.5,{}},{0.3,{}},{0,{}}};
+                    };
+                    inventorySlots[] = {};
+                    inventorySlotsCoefs[] = {};
+                };
+                class FuelTank
+                {
+                    displayName = "$STR_LFHH_FUEL";
+                    fatalInjuryCoef = -1;
+                    componentNames[] = {"dmgZone_fuelTank"};
+                    memoryPoints[] = {"dmgZone_fuelTank"};
+                    class Health
+                    {
+                        hitpoints = 500;
+                        transferToGlobalCoef = 0;
+                        healthLevels[] = {{1,{}},{0.7,{}},{0.5,{}},{0.3,{}},{0,{}}};
+                    };
+                    inventorySlots[] = {};
+                    inventorySlotsCoefs[] = {};
+                };
+                class MainRotor
+                {
+                    displayName = "$STR_LFHH_MAINROTOR";
+                    fatalInjuryCoef = -1;
+                    componentNames[] = {"dmgZone_mainRotor"};
+                    memoryPoints[] = {"dmgZone_mainRotor"};
+                    class Health
+                    {
+                        hitpoints = 700;
+                        transferToGlobalCoef = 0;
+                        healthLevels[] = {{1,{}},{0.7,{}},{0.5,{}},{0.3,{}},{0,{}}};
+                    };
+                    inventorySlots[] = {};
+                    inventorySlotsCoefs[] = {};
+                };
+                class TailRotor
+                {
+                    displayName = "$STR_LFHH_TAILROTOR";
+                    fatalInjuryCoef = -1;
+                    componentNames[] = {"dmgZone_tailRotor"};
+                    memoryPoints[] = {"dmgZone_tailRotor"};
+                    class Health
+                    {
+                        hitpoints = 350;
+                        transferToGlobalCoef = 0;
+                        healthLevels[] = {{1,{}},{0.7,{}},{0.5,{}},{0.3,{}},{0,{}}};
+                    };
+                    inventorySlots[] = {};
+                    inventorySlotsCoefs[] = {};
+                };
+                class WindowFront
+                {
+                    displayName = "$STR_LFHH_GLASS";
+                    fatalInjuryCoef = -1;
+                    componentNames[] = {"dmgZone_windowFront"};
+                    memoryPoints[] = {"dmgZone_windowFront"};
+                    class Health
+                    {
+                        hitpoints = 120;
+                        transferToGlobalCoef = 0;
+                        healthLevels[] = {{1,{}},{0.7,{}},{0.5,{}},{0.3,{}},{0,{}}};
+                    };
+                    inventorySlots[] = {};
+                    inventorySlotsCoefs[] = {};
+                };
+                class Reflector_1_1
+                {
+                    displayName = "$STR_LFHH_LEFTLAMP";
+                    fatalInjuryCoef = -1;
+                    componentNames[] = {"dmgZone_lights_1_1"};
+                    memoryPoints[] = {"dmgZone_lights_1_1"};
+                    class Health
+                    {
+                        hitpoints = 10;
+                        transferToGlobalCoef = 0;
+                        healthLevels[] = {{1,{}},{0.7,{}},{0.5,{}},{0.3,{}},{0,{}}};
+                    };
+                    inventorySlots[] = {"Reflector_1_1"};
+                    inventorySlotsCoefs[] = {1};
+                };
+                class Reflector_2_1
+                {
+                    displayName = "$STR_LFHH_RIGHTLAMP";
+                    fatalInjuryCoef = -1;
+                    componentNames[] = {"dmgZone_lights_2_1"};
+                    memoryPoints[] = {"dmgZone_lights_2_1"};
+                    class Health
+                    {
+                        hitpoints = 10;
+                        transferToGlobalCoef = 0;
+                        healthLevels[] = {{1,{}},{0.7,{}},{0.5,{}},{0.3,{}},{0,{}}};
+                    };
+                    inventorySlots[] = {"Reflector_2_1"};
+                    inventorySlotsCoefs[] = {1};
+                };
+            };
+        };
+        class SimulationModule : SimulationModule
+        {
+            class Gearbox
+            {
+                type = "GEARBOX_AUTOMATIC";
+                reverse = 1;
+                ratios[] = {1};
+            };
+        };
+        class AnimationSources : AnimationSources
+        {
+            class ph_yaw_l { source = "user"; animPeriod = 0.001; initPhase = 0.5; };
+            class ph_pitch_l : ph_yaw_l {};
+            class ph_yaw_r : ph_yaw_l {};
+            class ph_pitch_r : ph_yaw_l {};
+        };
     };
 };

@@ -1,0 +1,100 @@
+FrameWidgetClass Equipment {
+ name "Equipment"
+ position 0 0
+ size 1 1
+ hexactpos 0
+ vexactpos 0
+ hexactsize 0
+ vexactsize 0
+ ignorepointer 1
+ visible 0
+ {
+  PanelWidgetClass ReadoutBackground {
+   color 0.024 0.038 0.043 0.60
+   position 0.387 0.780
+   size 0.226 0.062
+   hexactpos 0
+   vexactpos 0
+   hexactsize 0
+   vexactsize 0
+   ignorepointer 1
+   style rover_sim_colorable
+  }
+  TextWidgetClass Status {
+   name "Status"
+   position 0.30 0.785
+   size 0.40 0.028
+   hexactpos 0
+   vexactpos 0
+   hexactsize 0
+   vexactsize 0
+   text ""
+   "font" "gui/fonts/sdf_MetronBook72"
+   "exact text" 0
+   text_proportion 0.75
+   "text halign" center
+   "text valign" center
+   "shadow" 1
+   "shadow size" 1
+   ignorepointer 1
+   {}
+  }
+  TextWidgetClass Info {
+   name "Info"
+   position 0.30 0.812
+   size 0.40 0.024
+   hexactpos 0
+   vexactpos 0
+   hexactsize 0
+   vexactsize 0
+   text ""
+   "font" "gui/fonts/sdf_MetronBook72"
+   "exact text" 0
+   text_proportion 0.68
+   "text halign" center
+   "text valign" center
+   "shadow" 1
+   "shadow size" 1
+   ignorepointer 1
+   {}
+  }
+  TextWidgetClass Left {
+   name "Left"
+   position 0 0
+   size 0.02 0.036
+   hexactpos 0
+   vexactpos 0
+   hexactsize 0
+   vexactsize 0
+   text "+"
+   "font" "gui/fonts/sdf_MetronBook72"
+   "exact text" 0
+   text_proportion 0.8
+   "text halign" center
+   "text valign" center
+   "shadow" 1
+   "shadow size" 1
+   ignorepointer 1
+   {}
+  }
+  TextWidgetClass Right {
+   name "Right"
+   position 0 0
+   size 0.02 0.036
+   hexactpos 0
+   vexactpos 0
+   hexactsize 0
+   vexactsize 0
+   text "+"
+   "font" "gui/fonts/sdf_MetronBook72"
+   "exact text" 0
+   text_proportion 0.8
+   "text halign" center
+   "text valign" center
+   "shadow" 1
+   "shadow size" 1
+   ignorepointer 1
+   {}
+  }
+ }
+}

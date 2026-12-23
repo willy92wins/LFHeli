@@ -29,7 +29,9 @@ class LFHeliInputs
     static const string INPUT_CYCLIC_RIGHT    = "UALFHeliCyclicRight";
     static const string INPUT_YAW_LEFT        = "UALFHeliYawLeft";
     static const string INPUT_YAW_RIGHT       = "UALFHeliYawRight";
+    static const float HELD_BANK_MARGIN = 0.25;   // last share of the soft-to-hard margin, for a held bank
     static const string INPUT_RECOVER         = "UALFHeliRecover";
+    static const string INPUT_FIRE            = "UALFHeliShoot";
 
     // Custom actions must be resolved on the owning client before their
     // state participates in the player input stream. Expansion keeps the
@@ -44,6 +46,7 @@ class LFHeliInputs
     protected static UAIDWrapper s_ClientYawRight;
     protected static UAIDWrapper s_ClientRecover;
     protected static bool s_ClientInputsRegistered;
+    protected static UAIDWrapper s_ClientFire;
 
     // Analog deadzone: a composed |channel| below this snaps to exactly 0.0,
     // the remainder rescales for a continuous response. Keyboard input (0/1)
@@ -128,6 +131,17 @@ class LFHeliInputs
         // them is gone). This zone broke silently once (W4H); keep it warm.
         if (!s_ClientInputsRegistered)
             RegisterClientInputs();
+    }
+
+    // Fire control of the local pilot. It keeps its own registration: if this action is
+    // ever missing, the flight channels above must stay registered all the same.
+    static bool ClientFirePressed(Human player)
+    {
+        if (!s_ClientFire && GetUApi())
+            s_ClientFire = RegisterClientInput(GetUApi(), INPUT_FIRE);
+        if (!player || !player.GetInputInterface())
+            return false;
+        return player.GetInputInterface().SyncedValue(INPUT_FIRE) > 0.5;
     }
 
     protected static UAIDWrapper RegisterClientInput(UAInputAPI api, string action)
@@ -310,6 +324,10 @@ class LFHeliInputs
         {
             m_StabGainPitch = LFHeliStabilizer.Gain(snap.m_Orient[1], tuning.StabSoftDeg, tuning.m_StabInvMargin);
             m_StabGainRoll = LFHeliStabilizer.Gain(snap.m_Orient[2], tuning.StabSoftDeg, tuning.m_StabInvMargin);
+            // A held bank is left alone up to the last part of the margin, past what the
+            // stick reaches: the soft limit would undo by itself what the pilot asked for.
+            if (snap.m_RollHold && m_CyclicRollRaw == 0.0)
+                m_StabGainRoll = LFHeliStabilizer.Gain(snap.m_Orient[2], tuning.StabHardDeg - HELD_BANK_MARGIN * (tuning.StabHardDeg - tuning.StabSoftDeg), tuning.m_StabInvMargin / HELD_BANK_MARGIN);
         }
 
         pitchCmdRate = -m_CyclicPitch;

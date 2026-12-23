@@ -32,6 +32,16 @@ class LFHeliSnapshot
         m_AGL      = ComputeAGL(m_Pos);
     }
 
+    // The same fields from a pose that the caller has already read (LFHeliOwnerSync.ReadPose).
+    void FillPose(vector pos, vector orient, vector velocity, float dt)
+    {
+        m_Dt       = dt;
+        m_Pos      = pos;
+        m_Orient   = orient;
+        m_Velocity = velocity;
+        m_AGL      = ComputeAGL(pos);
+    }
+
     // Recenter 2026-08-12: the model origin moved UP to the #Mass# CM (delta motor
     // Y = +1.295445), so GetPosition()-based AGL now reads ~1.3 m higher than every
     // threshold in the state machine was calibrated for (measured: ground-contact
@@ -45,6 +55,14 @@ class LFHeliSnapshot
     // (LFHeli_Base). Airframes without the entry keep the default above, so the
     // OH-1 calibration is preserved and other models can declare their own.
     float m_AglOriginShiftM = AGL_ORIGIN_SHIFT_DEFAULT_M;
+
+    // Per-airframe trait too, from lfheliRollHold: released, the bank stays where the
+    // pilot left it instead of going back to level. The solver and the envelope read it.
+    bool m_RollHold;
+
+    // Per-airframe trait too, from lfheliCruiseDrag (1/m, 0 = off): square-law drag from
+    // LFHeliFlightModel.CRUISE_FROM_MPS on. See LFHeliFlightModel.HorizontalDragTau.
+    float m_CruiseDrag;
 
     // AGL without a raycast (SC-013). Terrain height from SurfaceY(x,z)
     // (game.c:1176). GetWaterDepth(pos) (game.c:1198) is positive only when the

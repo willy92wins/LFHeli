@@ -107,6 +107,7 @@ class LFHeli_Base extends CarScript
     static const int COLLECTIVE_LEVEL_MIN = 0;
     static const int COLLECTIVE_LEVEL_NEUTRAL = 10;
     static const int COLLECTIVE_LEVEL_MAX = 20;
+    static const float COLLECTIVE_NET_STEP = 0.01;     // the precision m_CollectiveNet is registered with
 
 #ifdef DIAG
     // Consecutive invalid-dt ticks tolerated before an active spike is aborted (R21-013).
@@ -195,6 +196,8 @@ class LFHeli_Base extends CarScript
     protected int   m_SpikeRunId;
     protected float m_CollectiveNet;
     protected bool  m_RecoverActiveNet;
+    protected float m_CollectiveSent;      // what the last SyncThrottle publication carried (server)
+    protected bool  m_RecoverActiveSent;
 
     // Door state (server-authoritative, synced). Baked door geometry is driven by the
     // door_1_open..door_4_open user AnimationSources; toggled by ToggleDoor (server) and
@@ -233,6 +236,11 @@ class LFHeli_Base extends CarScript
     static const float ROTOR_BLUR_SWAP_SPIN = 0.25;   // spin fraction at which blur takes over
     protected bool m_RotorBlurSwap;     // cached lfheliRotorBlurSwap (both sides, EEInit)
     protected bool m_HasFlir;           // cached lfheliHasFlir (both sides, EEInit)
+    protected bool m_PredictCollective; // cached lfheliPredictCollective (both sides, EEInit)
+    protected ref LFHeliOwnerSync m_Sync; // lfheliOwnerExact (both sides, EEInit), null = entity pose
+    protected float m_RotorRestS;       // time since the last pass over a stopped rotor (client)
+    protected float m_FuelHours;        // cached lfheliFuelHours (EEInit), 0 = native fuel use only
+    protected float m_FuelBurnS;        // flight seconds still to be charged (server)
     protected bool m_HasPipper;         // cached lfheliPipper*MS pair (both sides, EEInit)
     protected vector m_PipperNoseMS;    // model-space pipper boresight nose point
     protected vector m_PipperTailMS;    // model-space pipper boresight tail point
@@ -626,6 +634,7 @@ class LFHeli_Base extends CarScript
         m_MainRotorPhase = 0;
         m_TailRotorPhase = 0;
         m_RotorVisSpin = 0;
+        m_RotorRestS = 1.0;   // the first frame draws
         m_RotorVisKPerSec = Math.Pow(Math.EULER, -1.0 / ROTOR_VIS_SPOOL_TAU);
         m_RotorBlurSwap = false;
         m_StoreCrashed = false;
@@ -653,6 +662,20 @@ class LFHeli_Base extends CarScript
         // per-frame and per-action call sites do not repeat the config lookup.
         if (m_Snap && ConfigIsExisting("lfheliAglOriginShiftM"))
             m_Snap.m_AglOriginShiftM = ConfigGetFloat("lfheliAglOriginShiftM");
+        if (m_Snap)
+            m_Snap.m_RollHold = ConfigIsExisting("lfheliRollHold") && ConfigGetInt("lfheliRollHold") > 0;
+        if (m_Snap && ConfigIsExisting("lfheliCruiseDrag"))
+            m_Snap.m_CruiseDrag = Math.Clamp(ConfigGetFloat("lfheliCruiseDrag"), 0.0, 0.1);
+        m_PredictCollective = ConfigIsExisting("lfheliPredictCollective") && ConfigGetInt("lfheliPredictCollective") > 0;
+        // The owner flies the same step as the authority (LFHeliOwnerSync.c). It goes with the
+        // lever prediction unless the airframe declares its own value.
+        bool ownerExact = m_PredictCollective;
+        if (ConfigIsExisting("lfheliOwnerExact"))
+            ownerExact = ConfigGetInt("lfheliOwnerExact") > 0;
+        if (ownerExact)
+            m_Sync = new LFHeliOwnerSync();
+        if (ConfigIsExisting("lfheliFuelHours"))
+            m_FuelHours = ConfigGetFloat("lfheliFuelHours");
         m_HasFlir = ConfigIsExisting("lfheliHasFlir") && ConfigGetInt("lfheliHasFlir") > 0;
 
         // Pipper boresight: both model-space points must be declared, each with
@@ -1314,9 +1337,19 @@ class LFHeli_Base extends CarScript
         return m_Snap.ComputeAGL(GetPosition());
     }
 
+    // Velocity of the flight itself, without the extra one that pays a hidden correction.
+    protected vector HudVelocity()
+    {
+        vector velocity = GetVelocity(this);
+        if (m_Sync)
+            velocity = m_Sync.Shown(velocity);
+        return velocity;
+    }
+
     float LFHeliHudVerticalSpeed()
     {
-        return GetVelocity(this)[1];
+        vector velocity = HudVelocity();
+        return velocity[1];
     }
 
     float LFHeliHudHeadingDeg()
@@ -1332,7 +1365,7 @@ class LFHeli_Base extends CarScript
 
     float LFHeliHudGroundSpeedKmh()
     {
-        vector velocity = GetVelocity(this);
+        vector velocity = HudVelocity();
         float horizontalMps = Math.Sqrt(
             velocity[0] * velocity[0] + velocity[2] * velocity[2]);
         return horizontalMps * 3.6;
@@ -1367,6 +1400,56 @@ class LFHeli_Base extends CarScript
     vector LFHeliPipperTailMS()
     {
         return m_PipperTailMS;
+    }
+
+    // The boresight on the hull of this very moment. The direction comes from the axes of
+    // the hull, not from two world points: those are only good to a millimetre far from
+    // the origin of the map, and that already shakes a crosshair 300 m ahead.
+    void LFHeliBoresight(out vector origin, out vector direction)
+    {
+        origin = ModelToWorld(m_PipperNoseMS);
+        direction = VectorToParent(m_PipperNoseMS - m_PipperTailMS);
+        direction.Normalize();
+    }
+
+    // First thing a straight line meets: ground, whatever stops a bullet, or water.
+    // False when the way is clear; contact is then the end of the line.
+    static bool LFHeliTrace(vector from, vector to, Object ignore, out vector contact)
+    {
+        vector side;
+        int component;
+        bool hit = DayZPhysics.RaycastRV(from, to, contact, side, component, NULL, NULL, ignore, false, false, ObjIntersectFire);
+        if (!hit)
+            contact = to;
+        float under = GetGame().GetWaterDepth(contact);
+        if (under <= 0)
+            return hit;
+        // The line went under water: bring the contact back to the surface.
+        float drop = from[1] - contact[1];
+        float back = 1.0;
+        if (drop > under)
+            back = under / drop;
+        contact = contact + (from - contact) * back;
+        return true;
+    }
+
+    // ---- weapons ----
+    // An airframe with weapons overrides both; the rest of the fleet carries none.
+
+    // Shots left on each side and how many a side holds, for the HUD of the pilot.
+    // False when the airframe carries no weapons.
+    bool LFHeliHudAmmo(out int left, out int right, out int perSide)
+    {
+        left = 0;
+        right = 0;
+        perSide = 0;
+        return false;
+    }
+
+    // One shot, asked by LFHeliTrigger on the client of the pilot. True if it went off.
+    bool LFHeliShoot()
+    {
+        return false;
     }
 
     // Raw replicated flag, for probes that need to separate the two sources.
@@ -1714,7 +1797,11 @@ class LFHeli_Base extends CarScript
             {
                 bool ownerFeelTickReady = false;
                 bool ownerForceEligible;
+                bool replayStep = false;
                 string ownerForceReason;
+
+                if (m_Sync)
+                    replayStep = m_Sync.StepBegin(this, OwnerSoftAllowed());
 
                 // FIX-B1: with force flags the Move channel is the only input
                 // source (ObtainMove samples; ReplayMove restores history).
@@ -1725,6 +1812,8 @@ class LFHeli_Base extends CarScript
                 // kinematic it is refreshed by ReadRawLocal just below.
                 if (!ForceCommitEnabled())
                     m_Inputs.ReadRawLocal(CrewMember(0));
+                else if (m_Sync && !replayStep)
+                    SampleStepStick();
                 if (CrewMember(0))
                 {
                     m_LastOwnerPos = GetPosition();
@@ -1734,7 +1823,9 @@ class LFHeli_Base extends CarScript
                 // FIX-B3: owner abort clear arrives through rewind/authoritative state.
                 if (m_Tuning && m_Snap && dt == dt && dt >= DT_MIN && dt <= m_Tuning.DtMax)
                 {
-                    m_Snap.Fill(this, dt);
+                    FillSnapshot(dt);
+                    if (m_Sync)
+                        m_Sync.BeforeForces(this, OwnerSoftAllowed(), dt);
                     ownerFeelTickReady = true;
                 }
                 // G5 invariant: seat-0 empty => owner does not predict flight.
@@ -1752,8 +1843,19 @@ class LFHeli_Base extends CarScript
                 {
                     OwnerReleaseUncrewedPrediction(dt);
                 }
+                if (ownerFeelTickReady && m_Sync && CrewMember(0))
+                {
+                    m_Sync.StepEnd(this, OwnerSoftAllowed(), dt);
+#ifdef DIAG
+                    m_Sync.Report(dt);
+#endif
+                }
                 if (ownerFeelTickReady)
                     MaybeLogCollectiveTelemetry(dt);
+            }
+            else if (m_Sync)
+            {
+                m_Sync.Reset();
             }
             RunAuthorityProbe();
             FrameProbeEnd();
@@ -1841,7 +1943,7 @@ class LFHeli_Base extends CarScript
         m_Inputs.FilterCommandAxes(m_Tuning, dt);
         if (CrewMember(0))
             m_AuthSolveFed = m_AuthSolveFed + dt;
-        m_Snap.Fill(this, dt);                                          // SC-013 single sample
+        FillSnapshot(dt);                                               // SC-013 single sample
         if (!CrewMember(0))
         {
             m_Inputs.Reset();
@@ -1916,6 +2018,7 @@ class LFHeli_Base extends CarScript
         }
 
         StepStateMachine(probePitchRaw != 0.0, probeRollRaw != 0.0, probeYawRaw != 0.0);
+        BurnFlightFuel(dt);
         MaybeLogCollectiveTelemetry(dt);
         // FIX-B3: abort expiry while force path is disabled by the latch.
         if (m_ForceClampAborted)
@@ -1931,11 +2034,29 @@ class LFHeli_Base extends CarScript
                 m_Spike.Step(this, m_Snap, dt);   // scripted trajectory via ApplyActuation
 #endif
             bool authSolveEligible = m_State == LFHeliState.FLIGHT || m_State == LFHeliState.EMERGENCY_RECOVERY || m_State == LFHeliState.SPIKE;
-            if (authSolveEligible)
-                PublishAuthChannel(GetVelocity(this));
+            if (authSolveEligible && m_FlightProbeEnabled)
+                PublishAuthChannel(GetVelocity(this));   // only the flight probes read it
             SyncThrottle(dt);
         }
         FrameProbeEnd();
+    }
+
+    // The native engine charges fuel by the gearbox, which stays at idle in the air: ten
+    // minutes of flight cost 0.06 litres. An airframe with lfheliFuelHours empties a full
+    // tank in that many hours of flight, and in twice as many with the rotor turning on
+    // the ground. On an empty tank the native check stops the engine and recovery lands it.
+    protected void BurnFlightFuel(float dt)
+    {
+        if (m_FuelHours <= 0 || !EngineIsOn())
+            return;
+        if (m_FlightAirborne)
+            m_FuelBurnS = m_FuelBurnS + dt;
+        else
+            m_FuelBurnS = m_FuelBurnS + dt * 0.5;
+        if (m_FuelBurnS < 1.0)
+            return;
+        Leak(CarFluid.FUEL, GetFluidCapacity(CarFluid.FUEL) * m_FuelBurnS / (m_FuelHours * 3600.0));
+        m_FuelBurnS = 0;
     }
 
     // Flight-probe liveness evidence while a crew member is present; silent unless
@@ -2368,7 +2489,23 @@ class LFHeli_Base extends CarScript
 
         // Client-side visual rotor spin (all clients; RFFS/MH6 baked-rotor pattern).
         // Cosmetic and client-local; no server work, no network sync.
-        DriveRotorVisual(timeSlice);
+        // A hull with a stopped rotor and nobody at the controls has nothing new to draw: one
+        // pass a second, with the time gone by, keeps its dials and puts back the look the
+        // engine restores now and then.
+        if (m_RotorVisSpin >= 0.0001 || EngineIsOn() || m_EngineOnSync || CrewMember(0))
+        {
+            m_RotorRestS = 0;
+            DriveRotorVisual(timeSlice);
+        }
+        else
+        {
+            m_RotorRestS = m_RotorRestS + timeSlice;
+            if (m_RotorRestS >= 1.0)
+            {
+                DriveRotorVisual(m_RotorRestS);
+                m_RotorRestS = 0;
+            }
+        }
 
         // Mirror the PARKED sleep on the physics owner: entering a stopped heli wakes the
         // native body client-side too. Engine start falls through to the existing ACTIVE wake.
@@ -2504,7 +2641,7 @@ class LFHeli_Base extends CarScript
     // makes IsBodyInteractionActive return true, so the sleep return is bypassed.
     protected void RunGroundAuthHeartbeat(float dt)
     {
-        if (!m_Tuning || m_State != LFHeliState.PARKED || EngineIsOn() || !CrewMember(0))
+        if (!m_FlightProbeEnabled || !m_Tuning || m_State != LFHeliState.PARKED || EngineIsOn() || !CrewMember(0))
         {
             m_GroundAuthAccum = 0;
             return;
@@ -2645,11 +2782,18 @@ class LFHeli_Base extends CarScript
         LFHeliMove move = LFHeliMove.Cast(pMove);
         if (!move)
             return;
-        m_Inputs.ReadRawLocal(CrewMember(0));
+        // The step of this Move is already simulated: with LFHeliOwnerSync it carries the
+        // stick that the step flew.
+        if (!m_Sync || !m_Sync.m_StickSampled)
+        {
+            m_Inputs.ReadRawLocal(CrewMember(0));
 #ifdef DIAG
-        LFHeliScriptedPilot.OverrideRaw(this, m_Inputs);
+            LFHeliScriptedPilot.OverrideRaw(this, m_Inputs);
 #endif
+        }
         m_Inputs.WriteToMove(move);
+        if (m_Sync)
+            m_Sync.OnObtain(move.GetMoveId());
         m_PawnObtained = m_PawnObtained + 1;
         m_PawnLastObtainId = move.GetMoveId();
         if (!m_PawnFirstObtainLogged)
@@ -2705,6 +2849,8 @@ class LFHeli_Base extends CarScript
         {
             if (ForceCommitEnabled() && CrewMember(0))
                 m_Inputs.ReadFromMove(move);
+            if (m_Sync)
+                m_Sync.OnReplay(move.GetMoveId());
             if (m_FlightProbeEnabled && move.GetMoveId() % 64 == 0)
                 Print("[LFHELI-PAWN] ev=replay side=" + PawnSideTag() + " id=" + move.GetMoveId().ToString());
         }
@@ -3075,7 +3221,8 @@ class LFHeli_Base extends CarScript
             // Owner-local stamp: OwnerForceSimulate trusts the mirrored FSM pair only while fresh.
             m_MirrorRestoreTime = GetGame().GetTickTime();
         }
-
+        if (m_Sync)
+            m_Sync.OnRewind();
     }
 
     protected string PawnSideTag()
@@ -3618,6 +3765,8 @@ class LFHeli_Base extends CarScript
     // gravity cannot walk it under the map after get-out.
     protected void OwnerReleaseUncrewedPrediction(float dt)
     {
+        if (m_Sync)
+            m_Sync.Reset();
         if (!ForceCommitEnabled())
             return;
         dBodyActive(this, ActiveState.ACTIVE);
@@ -3758,6 +3907,41 @@ class LFHeli_Base extends CarScript
         ApplyActuation(m_Targets, m_Snap.m_Dt);
     }
 
+    // Single state sample of a step, both sides. With LFHeliOwnerSync it is the pose of the
+    // rigid body, the only one that is current on the owner.
+    protected void FillSnapshot(float dt)
+    {
+        if (m_Sync && m_Sync.ReadPose(this, m_Snap, dt))
+            return;
+        m_Snap.Fill(this, dt);
+    }
+
+    // Owner, start of a live step: the stick that this step flies. ObtainMove sends the same
+    // sample, so the authority and every replay fly it in the same step.
+    protected void SampleStepStick()
+    {
+        if (!m_Sync.PartOn(LFHeliOwnerSync.PART_STICK))
+            return;
+        m_Inputs.ReadRawLocal(CrewMember(0));
+#ifdef DIAG
+        LFHeliScriptedPilot.OverrideRaw(this, m_Inputs);
+#endif
+        m_Sync.m_StickSampled = true;
+    }
+
+    // Owner: a correction may be hidden only in free flight under the force path. Close to the
+    // ground and right after a contact the native correction stays.
+    protected bool OwnerSoftAllowed()
+    {
+        string reason;
+
+        if (!m_Snap || !OwnerForceCommitEligible(reason))
+            return false;
+        if (!AttitudeForceEnabled() || m_Snap.m_AGL < LFHeliOwnerSync.SOFT_MIN_AGL_M)
+            return false;
+        return GetGame().GetTickTime() - m_LastContactTime > LFHeliOwnerSync.SOFT_CONTACT_QUIET_S;
+    }
+
     // Owner-side force simulation (EOnSimulate only). Inputs from ObtainMove /
     // ReplayMove only (FIX-B1). Eligibility requires the rewound flight-state
     // mirror; the local settle gate remains the touchdown defense (FIX-B6).
@@ -3785,6 +3969,15 @@ class LFHeli_Base extends CarScript
 
         m_Inputs.RestoreRawForSolve();
         m_Inputs.FilterCommandAxes(m_Tuning, dt);
+        // The authority moves the lever on every step it simulates. With the trait the owner
+        // moves it too, from the same Move: a correction restores the level that belongs to
+        // its own Move and each replayed one adds its step. Without the trait the owner flies
+        // on the level of the last correction, one round trip old, and every lever movement
+        // is answered by more corrections. Same limits as the Scrap: only after a confirmed
+        // lift-off, clear of the ground, with the engine on and outside recovery, where the
+        // authority parks the lever.
+        if (m_PredictCollective && m_State == LFHeliState.FLIGHT && m_FlightAirborne && m_Snap.m_AGL > 1.0 && !m_Inputs.m_RecoverRaw && (EngineIsOn() || m_EngineOnAuthority))
+            StepCollectiveLevel(m_Inputs.m_CollectiveRaw, dt);
         // Snapshot was sampled in EOnSimulate so solve and bilateral telemetry share this tick.
         groundSettled = OwnerLocalGroundSettled();
         OwnerProbeGroundSettled(groundSettled);
@@ -3832,7 +4025,7 @@ class LFHeli_Base extends CarScript
         }
         engAuth = EngineIsOn() || m_EngineOnAuthority;
         recoveryLike = m_Inputs.m_Recover || !engAuth || !CrewMember(0) || m_State == LFHeliState.EMERGENCY_RECOVERY;
-        // OwnerState rehydrates the authority-owned level; owner never integrates it.
+        // OwnerState rehydrates the authority-owned level on every correction.
         m_Inputs.m_Collective = (m_CollectiveLevelF - COLLECTIVE_LEVEL_NEUTRAL) / 10.0;
         m_Inputs.ApplyAuthorityScale(m_Snap, m_Tuning);
         pitchActive = m_Inputs.m_CyclicPitchRaw != 0.0;
@@ -3974,7 +4167,7 @@ class LFHeli_Base extends CarScript
             ResetForceClampStreaks();
             return false;
         }
-        tauH = m_Tuning.DragTauHorizS;
+        tauH = LFHeliFlightModel.HorizontalDragTau(vel, m_Snap.m_CruiseDrag, m_Tuning.DragTauHorizS);
         tauV = m_Tuning.DragTauVertS;
         if (tauH < LFHeliFlightModel.MIN_DENOM)
             tauH = LFHeliFlightModel.MIN_DENOM;
@@ -4119,7 +4312,16 @@ class LFHeli_Base extends CarScript
             // AttitudePGainPerS2 is unused here (kept for JSON/RPC compat).
             // Sign: positive rate error produces positive alpha -> torque along
             // the same world axis as the commanded spin (correction toward cmd).
-            GetTransform(poseBefore);
+            if (m_Sync && m_Sync.m_HavePose)
+            {
+                poseBefore[0] = m_Sync.m_Pose[0];
+                poseBefore[1] = m_Sync.m_Pose[1];
+                poseBefore[2] = m_Sync.m_Pose[2];
+            }
+            else
+            {
+                GetTransform(poseBefore);
+            }
             Math3D.YawPitchRollMatrix(m_Targets.m_Orient, targetMat);
             poseAfter[0] = targetMat[0];
             poseAfter[1] = targetMat[1];
@@ -4160,7 +4362,16 @@ class LFHeli_Base extends CarScript
             }
 
             Ilocal = dBodyGetLocalInertia(this);   // enphysics.c:129
-            GetTransform(transform);
+            if (m_Sync && m_Sync.m_HavePose)
+            {
+                transform[0] = m_Sync.m_Body[0];
+                transform[1] = m_Sync.m_Body[1];
+                transform[2] = m_Sync.m_Body[2];
+            }
+            else
+            {
+                GetTransform(transform);
+            }
             alphaLocal = alpha.InvMultiply3(transform);
             torqueLocal = Vector(Ilocal[0] * alphaLocal[0], Ilocal[1] * alphaLocal[1], Ilocal[2] * alphaLocal[2]);
             torque = torqueLocal.Multiply3(transform);
@@ -4183,6 +4394,12 @@ class LFHeli_Base extends CarScript
         else if (!ownerSide)
         {
             ApplyActuationPreserveVelY(m_Targets, dt);
+        }
+        if (m_Sync)
+        {
+            m_Sync.m_Accel = Vector(force[0] / mass, force[1] / mass - LFHeliFlightModel.GRAVITY, force[2] / mass);
+            if (attitude)
+                m_Sync.m_Alpha = alpha;
         }
 
         m_ForceCommitLastAy = ay;
@@ -4308,7 +4525,7 @@ class LFHeli_Base extends CarScript
         {
             if (!pitchActive && m_Tuning.AutoHoverPitchAxis >= 1 && Math.AbsFloat(vfwd) >= m_Tuning.AutoHoverVelDeadbandMps)
                 tgtP = Math.Clamp(m_Tuning.KTiltDegPerMps * vfwd, -m_Tuning.AutoHoverMaxTiltDeg, m_Tuning.AutoHoverMaxTiltDeg);
-            if (!rollActive && Math.AbsFloat(vright) >= m_Tuning.AutoHoverVelDeadbandMps)
+            if (!rollActive && (!m_Snap.m_RollHold || m_Inputs.m_Recover) && Math.AbsFloat(vright) >= m_Tuning.AutoHoverVelDeadbandMps)
                 tgtR = Math.Clamp(-m_Tuning.KTiltDegPerMps * vright, -m_Tuning.AutoHoverMaxTiltDeg, m_Tuning.AutoHoverMaxTiltDeg);
         }
 
@@ -4344,7 +4561,16 @@ class LFHeli_Base extends CarScript
         vector omegaLocal;
 
         omegaWorld = dBodyGetAngularVelocity(this);
-        GetTransform(transform);
+        if (m_Sync && m_Sync.m_HavePose)
+        {
+            transform[0] = m_Sync.m_Pose[0];
+            transform[1] = m_Sync.m_Pose[1];
+            transform[2] = m_Sync.m_Pose[2];
+        }
+        else
+        {
+            GetTransform(transform);
+        }
         omegaLocal = omegaWorld.InvMultiply3(transform);
         return Vector(omegaLocal[1] * Math.RAD2DEG, -omegaLocal[0] * Math.RAD2DEG, -omegaLocal[2] * Math.RAD2DEG);
     }
@@ -5338,10 +5564,11 @@ class LFHeli_Base extends CarScript
         }
     }
 
-    // RFFS-style flight sync. Three cadences share one entry point: resting states
-    // publish at SyncHzIdle, flight states at SyncHzFlying, and a flight session with
+    // RFFS-style flight sync. Three cadences share one entry point: resting states look
+    // for a change at SyncHzIdle, flight states at SyncHzFlying, and a flight session with
     // the bench probes armed publishes on every tick so the measurement channel stays
-    // tick-aligned. Discrete state changes still sync immediately.
+    // tick-aligned. Clients draw the lever from this bank and nothing else, so a lever at
+    // rest publishes nothing. Discrete state changes still sync immediately.
     protected void SyncThrottle(float dt)
     {
         // Server-only (gated by the caller): refresh the presentation net-input fields,
@@ -5378,9 +5605,14 @@ class LFHeli_Base extends CarScript
             m_SyncAccum = m_SyncAccum + dt;
             if (m_SyncAccum >= interval)
             {
-                SetSynchDirty();
                 m_SyncAccum = m_SyncAccum - interval;
-                m_SyncFireCount = m_SyncFireCount + 1;
+                if (m_RecoverActiveNet != m_RecoverActiveSent || Math.AbsFloat(m_CollectiveNet - m_CollectiveSent) >= COLLECTIVE_NET_STEP)
+                {
+                    SetSynchDirty();
+                    m_CollectiveSent = m_CollectiveNet;
+                    m_RecoverActiveSent = m_RecoverActiveNet;
+                    m_SyncFireCount = m_SyncFireCount + 1;
+                }
             }
             if (m_SyncAccum > interval)
                 m_SyncAccum = interval;   // bound the remainder when ticks are slower than the target

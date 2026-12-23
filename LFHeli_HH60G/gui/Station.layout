@@ -1,0 +1,81 @@
+FrameWidgetClass DoorStation {
+ name "DoorStation"
+ position 0 0
+ size 1 1
+ hexactpos 0
+ vexactpos 0
+ hexactsize 0
+ vexactsize 0
+ ignorepointer 1
+ visible 0
+ {
+  PanelWidgetClass ReadoutBackground {
+   color 0.010 0.018 0.026 0.77
+   position 0.355 0.772
+   size 0.290 0.073
+   hexactpos 0
+   vexactpos 0
+   hexactsize 0
+   vexactsize 0
+   ignorepointer 1
+   style rover_sim_colorable
+  }
+  TextWidgetClass Header {
+   name "Header"
+   position 0.30 0.779
+   size 0.40 0.028
+   hexactpos 0
+   vexactpos 0
+   hexactsize 0
+   vexactsize 0
+   text ""
+   "font" "gui/fonts/sdf_MetronBook72"
+   "exact text" 0
+   text_proportion 0.75
+   "text halign" center
+   "text valign" center
+   "shadow" 1
+   "shadow size" 1
+   ignorepointer 1
+   {}
+  }
+  TextWidgetClass Detail {
+   name "Detail"
+   position 0.30 0.809
+   size 0.40 0.024
+   hexactpos 0
+   vexactpos 0
+   hexactsize 0
+   vexactsize 0
+   text ""
+   "font" "gui/fonts/sdf_MetronBook72"
+   "exact text" 0
+   text_proportion 0.68
+   "text halign" center
+   "text valign" center
+   "shadow" 1
+   "shadow size" 1
+   ignorepointer 1
+   {}
+  }
+  TextWidgetClass Cross {
+   name "Cross"
+   position 0 0
+   size 0.02 0.036
+   hexactpos 0
+   vexactpos 0
+   hexactsize 0
+   vexactsize 0
+   text "+"
+   "font" "gui/fonts/sdf_MetronBook72"
+   "exact text" 0
+   text_proportion 0.8
+   "text halign" center
+   "text valign" center
+   "shadow" 1
+   "shadow size" 1
+   ignorepointer 1
+   {}
+  }
+ }
+}
