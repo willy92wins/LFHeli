@@ -24,6 +24,14 @@
 // AutoHover (intention layer): schema v12 makes released-axis pitch velocity
 // braking opt-in through AutoHoverPitchAxis while roll braking remains enabled,
 // yaw stays excluded, and P4 remains on top of the roll core.
+//
+// Bank hold (snap.m_RollHold, opt-in per airframe): the released roll axis works like
+// the pitch axis. It stops, keeps the bank and goes on turning with it; no levelling
+// and no braking tilt. Recover levels as always.
+//
+// Cruise drag (snap.m_CruiseDrag, opt-in per airframe): DragTauHorizS is a hover assist,
+// linear in speed, so on its own it holds every airframe to the same low top speed. With
+// the trait it rules up to CRUISE_FROM_MPS and a square law takes over from there.
 // ============================================================================
 
 class LFHeliFlightModel
@@ -40,6 +48,16 @@ class LFHeliFlightModel
     // Fourth feel pass: match Q/E and A/D to the shared W/S attack/release
     // envelope. Exact first-order integration remains continuous and dt-invariant.
     static const float ROLL_RESPONSE_TAU_SCALE = 1.00;
+
+    // Bank hold.
+    static const float ROLL_HOLD_STOP_TAU_S = 0.10;    // the roll rate dies this fast on release
+    static const float ROLL_HOLD_LEVEL_DEG = 2.0;      // what is left of levelling by hand...
+    static const float ROLL_HOLD_LEVEL_TAU_S = 1.0;    // ...fades away this slowly
+    static const float HELD_TURN_FROM_MPS = 3.0;       // a held bank turns the nose from this forward speed,
+    static const float HELD_TURN_FULL_MPS = 12.0;      // and as much as a commanded one from here on
+
+    // Cruise drag.
+    static const float CRUISE_FROM_MPS = 10.0;         // up to this speed every airframe keeps the hover drag
     // Yaw tau scale moved to tuning.YawResponseTauScale (D3 F1, default 1.4).
 
     static bool Solve(LFHeliSnapshot snap, LFHeliInputs inputs, bool pitchActive, bool rollActive, bool yawActive, LFHeliTuningData tuning, float dt, LFHeliTargets targets)
@@ -109,6 +127,10 @@ class LFHeliFlightModel
         float pitchTargetDeg;
         float rollTargetDeg;
         float currentRollCore;
+        float heldTurn;
+        float dragTauH;
+        float dragKHorizPerSec;
+        float turnScale;
 
         // First-order angular-rate response (exact integral, dt-invariant).
         rateMax = tuning.CyclicRateMaxDegS;
@@ -132,6 +154,8 @@ class LFHeliFlightModel
         }
         tauRoll = tauRoll * ROLL_RESPONSE_TAU_SCALE;
         kRollPerSec = Math.Pow(kRollPerSec, 1.0 / ROLL_RESPONSE_TAU_SCALE);
+
+        heldTurn = 0;
 
         // The solver maps cmdPitchRate=-input*rateMax and cmdRollRate=+input*rateMax;
         // DayZ rollDeg>0 banks right and redirects thrust +X. Thus +vFwd gets a
@@ -164,7 +188,18 @@ class LFHeliFlightModel
             if (!rollActive)
             {
                 cmdRollRate = 0;
-                if (!inputs.m_Recover)
+                if (snap.m_RollHold && !inputs.m_Recover)
+                {
+                    tauRoll = ROLL_HOLD_STOP_TAU_S;
+                    kRollPerSec = Math.Pow(Math.EULER, -1.0 / ROLL_HOLD_STOP_TAU_S);
+                    currentRollCore = snap.m_Orient[2] - targets.m_PendulumRoll;
+                    if (Math.AbsFloat(currentRollCore) < ROLL_HOLD_LEVEL_DEG)
+                        cmdRollRate = -currentRollCore / ROLL_HOLD_LEVEL_TAU_S;
+                    // Under way a banked helicopter turns. In a hover it only slides.
+                    vFwd = snap.m_Velocity[0] * orientationBasis[2][0] + snap.m_Velocity[2] * orientationBasis[2][2];
+                    heldTurn = Math.Clamp((vFwd - HELD_TURN_FROM_MPS) / (HELD_TURN_FULL_MPS - HELD_TURN_FROM_MPS), 0.0, 1.0);
+                }
+                else if (!inputs.m_Recover)
                 {
                     rollTargetDeg = 0;
                     currentRollCore = snap.m_Orient[2] - targets.m_PendulumRoll;
@@ -223,9 +258,20 @@ class LFHeliFlightModel
         // No weathervane: it yawed the nose toward the velocity vector and produced
         // the "spins on its own axis" spin on a collective-only climb (B2).
         // YawResponseTauScale (default 1.4) softens Q/E attack/release vs cyclic.
+        dragTauH = HorizontalDragTau(snap.m_Velocity, snap.m_CruiseDrag, tuning.DragTauHorizS);
+        dragKHorizPerSec = tuning.m_DragHorizKPerSec;
+        turnScale = 1.0;
+        if (dragTauH != tuning.DragTauHorizS)
+        {
+            dragKHorizPerSec = Math.Pow(Math.EULER, -1.0 / dragTauH);
+            // The path bends more slowly in cruise, so a bank turns the nose more slowly too.
+            turnScale = tuning.DragTauHorizS / dragTauH;
+        }
         cmdYawRate = inputs.m_Yaw * tuning.YawRateMaxDegS + tuning.TorqueCouplingDegS * inputs.m_Collective;
         if (rollActive && tuning.TurnCoordMode >= 1)
-            cmdYawRate = cmdYawRate + tuning.TurnCoordGain * (snap.m_Orient[2] - targets.m_PendulumRoll);
+            cmdYawRate = cmdYawRate + turnScale * tuning.TurnCoordGain * (snap.m_Orient[2] - targets.m_PendulumRoll);
+        else if (heldTurn > 0 && tuning.TurnCoordMode >= 1)
+            cmdYawRate = cmdYawRate + turnScale * heldTurn * tuning.TurnCoordGain * (snap.m_Orient[2] - targets.m_PendulumRoll);
         cmdYawRate = Math.Clamp(cmdYawRate, -tuning.YawRateMaxDegS, tuning.YawRateMaxDegS);
         tauYaw = tuning.TauAngularReleaseS;
         kYawPerSec = tuning.m_AngularReleaseKPerSec;
@@ -310,12 +356,12 @@ class LFHeliFlightModel
         // First-order velocity response per axis, dt-invariant. Drag is isotropic
         // when DragTauHorizS == DragTauVertS (tuning), so the redirected thrust
         // responds the same in H and V.
-        steadyX = accelX * tuning.DragTauHorizS;
+        steadyX = accelX * dragTauH;
         steadyY = accelY * tuning.DragTauVertS;
-        steadyZ = accelZ * tuning.DragTauHorizS;
-        newVelocityX = DecayToward(snap.m_Velocity[0], steadyX, tuning.m_DragHorizKPerSec, dt);
+        steadyZ = accelZ * dragTauH;
+        newVelocityX = DecayToward(snap.m_Velocity[0], steadyX, dragKHorizPerSec, dt);
         newVelocityY = DecayToward(snap.m_Velocity[1], steadyY, tuning.m_DragVertKPerSec, dt);
-        newVelocityZ = DecayToward(snap.m_Velocity[2], steadyZ, tuning.m_DragHorizKPerSec, dt);
+        newVelocityZ = DecayToward(snap.m_Velocity[2], steadyZ, dragKHorizPerSec, dt);
 
         if (!IsFiniteScalar(newYaw) || !IsFiniteScalar(newPitch) || !IsFiniteScalar(newRoll))
             return false;
@@ -336,6 +382,23 @@ class LFHeliFlightModel
         targets.m_LiftMagnitude = liftMagnitude;
         targets.m_Up = Vector(upX, upY, upZ);
         return true;
+    }
+
+    // Time constant of the horizontal drag at this speed. Without lfheliCruiseDrag it is the
+    // tuned one. With it the drag keeps its CRUISE_FROM_MPS value and grows with the square
+    // of the speed in excess: it always rises, so every attitude still has one cruise speed.
+    static float HorizontalDragTau(vector velocity, float cruiseDrag, float hoverTau)
+    {
+        float speed;
+        float excess;
+
+        if (cruiseDrag <= 0)
+            return hoverTau;
+        speed = Math.Sqrt(velocity[0] * velocity[0] + velocity[2] * velocity[2]);
+        excess = speed - CRUISE_FROM_MPS;
+        if (excess <= 0)
+            return hoverTau;
+        return speed / (CRUISE_FROM_MPS / hoverTau + cruiseDrag * excess * excess);
     }
 
     // Rebuild the real airframe up-axis from a commanded Euler orientation

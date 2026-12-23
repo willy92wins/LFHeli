@@ -14,6 +14,8 @@
             <input name="UALFHeliYawLeft" loc="STR_LFHELI_INPUT_YAW_LEFT"/>
             <input name="UALFHeliYawRight" loc="STR_LFHELI_INPUT_YAW_RIGHT"/>
             <input name="UALFHeliRecover" loc="STR_LFHELI_INPUT_RECOVER"/>
+            <!-- Fire control of the pilot, for the airframes that carry weapons. -->
+            <input name="UALFHeliShoot" loc="STR_LFHELI_INPUT_FIRE"/>
         </actions>
 
         <!-- Suppress the inherited CarScript driving/gear actions only while
@@ -57,6 +59,7 @@
             <input name="UALFHeliCyclicRight"/>
             <input name="UALFHeliYawLeft"/>
             <input name="UALFHeliYawRight"/>
+            <input name="UALFHeliShoot"/>
         </exclude>
 
         <!-- Group the pilot channels under one heading in the controls menu,
@@ -72,6 +75,7 @@
             <input name="UALFHeliYawLeft"/>
             <input name="UALFHeliYawRight"/>
             <input name="UALFHeliRecover"/>
+            <input name="UALFHeliShoot"/>
         </sorting>
     </inputs>
     <preset>
@@ -109,6 +113,13 @@
         </input>
         <input name="UALFHeliRecover">
             <btn name="kX"/>
+        </input>
+        <!-- Not the left button: that one also holds the actions of the seat, engine included.
+             The right one raises a weapon, which no seat allows. x1B shifts gears in a car:
+             "lfhelicopter" leaves it free for the pilot. -->
+        <input name="UALFHeliShoot">
+            <btn name="mBRight"/>
+            <btn name="x1B"/>
         </input>
     </preset>
 </modded_inputs>

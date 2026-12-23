@@ -545,6 +545,259 @@ FrameWidgetClass LFHeliHUDRoot {
      ignorepointer 1
      {}
     }
+    FrameWidgetClass AmmoBlock {
+     name "AmmoBlock"
+     position 0 0
+     size 1 1
+     hexactpos 0
+     vexactpos 0
+     hexactsize 0
+     vexactsize 0
+     ignorepointer 1
+     visible 0
+     {
+      TextWidgetClass AmmoLabel {
+       name "AmmoLabel"
+       position 0.047916667 0.868518519
+       size 0.067708333 0.016666667
+       hexactpos 0
+       vexactpos 0
+       hexactsize 0
+       vexactsize 0
+       text "#STR_LFHELI_HUD_AMMO"
+       "font" "gui/fonts/sdf_MetronBook72"
+       "exact text" 0
+       text_proportion 0.722222
+       ignorepointer 1
+       {}
+      }
+      TextWidgetClass AmmoValue {
+       name "AmmoValue"
+       position 0.047916667 0.885185185
+       size 0.041666667 0.044444444
+       hexactpos 0
+       vexactpos 0
+       hexactsize 0
+       vexactsize 0
+       text "0"
+       "font" "gui/fonts/sdf_MetronBook72"
+       "exact text" 0
+       text_proportion 0.958333
+       ignorepointer 1
+       {}
+      }
+      ImageWidgetClass AmmoSeg0 {
+       name "AmmoSeg0"
+       position 0.091145833 0.897222222
+       size 0.007291667 0.008333333
+       hexactpos 0
+       vexactpos 0
+       hexactsize 0
+       vexactsize 0
+       image0 "LFHeliCore\gui\textures\lfheli_white.paa"
+       mode blend
+       "src alpha" 1
+       stretch 1
+       ignorepointer 1
+       {}
+      }
+      ImageWidgetClass AmmoSeg1 {
+       name "AmmoSeg1"
+       position 0.1 0.897222222
+       size 0.007291667 0.008333333
+       hexactpos 0
+       vexactpos 0
+       hexactsize 0
+       vexactsize 0
+       image0 "LFHeliCore\gui\textures\lfheli_white.paa"
+       mode blend
+       "src alpha" 1
+       stretch 1
+       ignorepointer 1
+       {}
+      }
+      ImageWidgetClass AmmoSeg2 {
+       name "AmmoSeg2"
+       position 0.108854167 0.897222222
+       size 0.007291667 0.008333333
+       hexactpos 0
+       vexactpos 0
+       hexactsize 0
+       vexactsize 0
+       image0 "LFHeliCore\gui\textures\lfheli_white.paa"
+       mode blend
+       "src alpha" 1
+       stretch 1
+       ignorepointer 1
+       {}
+      }
+      ImageWidgetClass AmmoSeg3 {
+       name "AmmoSeg3"
+       position 0.117708333 0.897222222
+       size 0.007291667 0.008333333
+       hexactpos 0
+       vexactpos 0
+       hexactsize 0
+       vexactsize 0
+       image0 "LFHeliCore\gui\textures\lfheli_white.paa"
+       mode blend
+       "src alpha" 1
+       stretch 1
+       ignorepointer 1
+       {}
+      }
+      ImageWidgetClass AmmoSeg4 {
+       name "AmmoSeg4"
+       position 0.1265625 0.897222222
+       size 0.007291667 0.008333333
+       hexactpos 0
+       vexactpos 0
+       hexactsize 0
+       vexactsize 0
+       image0 "LFHeliCore\gui\textures\lfheli_white.paa"
+       mode blend
+       "src alpha" 1
+       stretch 1
+       ignorepointer 1
+       {}
+      }
+      ImageWidgetClass AmmoSeg5 {
+       name "AmmoSeg5"
+       position 0.135416667 0.897222222
+       size 0.007291667 0.008333333
+       hexactpos 0
+       vexactpos 0
+       hexactsize 0
+       vexactsize 0
+       image0 "LFHeliCore\gui\textures\lfheli_white.paa"
+       mode blend
+       "src alpha" 1
+       stretch 1
+       ignorepointer 1
+       {}
+      }
+      ImageWidgetClass AmmoSeg6 {
+       name "AmmoSeg6"
+       position 0.144270833 0.897222222
+       size 0.007291667 0.008333333
+       hexactpos 0
+       vexactpos 0
+       hexactsize 0
+       vexactsize 0
+       image0 "LFHeliCore\gui\textures\lfheli_white.paa"
+       mode blend
+       "src alpha" 1
+       stretch 1
+       ignorepointer 1
+       {}
+      }
+      ImageWidgetClass AmmoSeg7 {
+       name "AmmoSeg7"
+       position 0.091145833 0.911111111
+       size 0.007291667 0.008333333
+       hexactpos 0
+       vexactpos 0
+       hexactsize 0
+       vexactsize 0
+       image0 "LFHeliCore\gui\textures\lfheli_white.paa"
+       mode blend
+       "src alpha" 1
+       stretch 1
+       ignorepointer 1
+       {}
+      }
+      ImageWidgetClass AmmoSeg8 {
+       name "AmmoSeg8"
+       position 0.1 0.911111111
+       size 0.007291667 0.008333333
+       hexactpos 0
+       vexactpos 0
+       hexactsize 0
+       vexactsize 0
+       image0 "LFHeliCore\gui\textures\lfheli_white.paa"
+       mode blend
+       "src alpha" 1
+       stretch 1
+       ignorepointer 1
+       {}
+      }
+      ImageWidgetClass AmmoSeg9 {
+       name "AmmoSeg9"
+       position 0.108854167 0.911111111
+       size 0.007291667 0.008333333
+       hexactpos 0
+       vexactpos 0
+       hexactsize 0
+       vexactsize 0
+       image0 "LFHeliCore\gui\textures\lfheli_white.paa"
+       mode blend
+       "src alpha" 1
+       stretch 1
+       ignorepointer 1
+       {}
+      }
+      ImageWidgetClass AmmoSeg10 {
+       name "AmmoSeg10"
+       position 0.117708333 0.911111111
+       size 0.007291667 0.008333333
+       hexactpos 0
+       vexactpos 0
+       hexactsize 0
+       vexactsize 0
+       image0 "LFHeliCore\gui\textures\lfheli_white.paa"
+       mode blend
+       "src alpha" 1
+       stretch 1
+       ignorepointer 1
+       {}
+      }
+      ImageWidgetClass AmmoSeg11 {
+       name "AmmoSeg11"
+       position 0.1265625 0.911111111
+       size 0.007291667 0.008333333
+       hexactpos 0
+       vexactpos 0
+       hexactsize 0
+       vexactsize 0
+       image0 "LFHeliCore\gui\textures\lfheli_white.paa"
+       mode blend
+       "src alpha" 1
+       stretch 1
+       ignorepointer 1
+       {}
+      }
+      ImageWidgetClass AmmoSeg12 {
+       name "AmmoSeg12"
+       position 0.135416667 0.911111111
+       size 0.007291667 0.008333333
+       hexactpos 0
+       vexactpos 0
+       hexactsize 0
+       vexactsize 0
+       image0 "LFHeliCore\gui\textures\lfheli_white.paa"
+       mode blend
+       "src alpha" 1
+       stretch 1
+       ignorepointer 1
+       {}
+      }
+      ImageWidgetClass AmmoSeg13 {
+       name "AmmoSeg13"
+       position 0.144270833 0.911111111
+       size 0.007291667 0.008333333
+       hexactpos 0
+       vexactpos 0
+       hexactsize 0
+       vexactsize 0
+       image0 "LFHeliCore\gui\textures\lfheli_white.paa"
+       mode blend
+       "src alpha" 1
+       stretch 1
+       ignorepointer 1
+       {}
+      }
+     }
+    }
     TextWidgetClass WarnCaption {
      name "WarnCaption"
      position 0.421875 0.555555556

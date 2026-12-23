@@ -209,6 +209,8 @@ modded class MissionGameplay
                 hudParent = hudParent.GetParent();
             LFHeliHUD.Init(hudParent);
             LFHeliFLIROverlay.Init(hudParent);
+            GetGame().GetPostUpdateQueue(CALL_CATEGORY_GUI).Remove(LFHeliHudPostUpdate);
+            GetGame().GetPostUpdateQueue(CALL_CATEGORY_GUI).Insert(LFHeliHudPostUpdate);
         }
     }
 
@@ -247,13 +249,10 @@ modded class MissionGameplay
                 flirOverlay.Tick(flirMode, flirZoom, flirYaw, flirPitch);
         }
 
-        LFHeliHUD heliHud = LFHeliHUD.Get();
-        if (!heliHud || !heliHud.IsBuilt())
-            return;
-
         PlayerBase player = PlayerBase.Cast(GetGame().GetPlayer());
         LFHeli_Base heli = null;
         bool showHud = false;
+        bool atControls = false;
         // AC-B22: an unconscious pilot must not keep the HUD over the darkened screen.
         if (player && player.IsAlive() && !player.IsUnconscious())
         {
@@ -263,6 +262,7 @@ modded class MissionGameplay
                 heli = LFHeli_Base.Cast(vehicleCommand.GetTransport());
                 if (heli && vehicleCommand.GetVehicleSeat() == DayZPlayerConstants.VEHICLESEAT_DRIVER)
                 {
+                    atControls = true;
                     IngameHud ingameHud = IngameHud.Cast(GetHud());
                     if (ingameHud && ingameHud.GetHudVisibility().IsElementVisible(EHudElement.LHUD_VEHICLE))
                         showHud = true;
@@ -270,9 +270,39 @@ modded class MissionGameplay
             }
         }
 
+        if (atControls && LFHeliTriggerFree())
+            LFHeliTrigger.Tick(player, heli, timeslice);
+        else
+            LFHeliTrigger.Rest(timeslice);
+
+        LFHeliHUD heliHud = LFHeliHUD.Get();
+        if (!heliHud || !heliHud.IsBuilt())
+            return;
         heliHud.Show(showHud);
         if (showHud)
             heliHud.Tick(heli, timeslice);
+    }
+
+    // The fire button also belongs to every menu, the inventory, the chat and the FLIR.
+    protected bool LFHeliTriggerFree()
+    {
+        int mode;
+        int zoom;
+        float yaw;
+        float pitch;
+
+        if (IsPaused() || !GetGame().GetInput().HasGameFocus())
+            return false;
+        if (GetGame().GetUIManager().GetMenu() || GetGame().GetUIManager().IsDialogVisible())
+            return false;
+        return !LFHeliFLIRClientSession.LFHeliFLIRViewHud(mode, zoom, yaw, pitch);
+    }
+
+    protected void LFHeliHudPostUpdate(float timeslice)
+    {
+        LFHeliHUD heliHud = LFHeliHUD.Get();
+        if (heliHud)
+            heliHud.PostTick();
     }
 
     // ESC closes the sight, and nothing else. Vanilla opens the in-game menu from Pause()
@@ -292,6 +322,7 @@ modded class MissionGameplay
 
     override void OnMissionFinish()
     {
+        GetGame().GetPostUpdateQueue(CALL_CATEGORY_GUI).Remove(LFHeliHudPostUpdate);
         LFHeliHUD.Shutdown();
         LFHeliFLIROverlay.Shutdown();
         LFHeliFLIRThermalPaint.ClearAll();
