@@ -1588,7 +1588,8 @@ class LFHeli_Base extends CarScript
 
         if (!GetGame().IsServer())
             return;
-        for (seat = 0; seat < CrewSize(); seat++)
+        int seatCount = CrewSize();
+        for (seat = 0; seat < seatCount; seat++)
         {
             if (CrewMember(seat))
                 return;
@@ -2364,7 +2365,9 @@ class LFHeli_Base extends CarScript
     {
         int i;
         float now;
-        for (i = 0; i < CrewSize(); i++)
+        // Read capacity once per scan, never cache occupancy across frames.
+        int seatCount = CrewSize();
+        for (i = 0; i < seatCount; i++)
         {
             if (CrewMember(i))
                 return true;
@@ -2378,7 +2381,8 @@ class LFHeli_Base extends CarScript
                 return m_BodyScanResult;
             m_BodyScanResult = false;
             GetGame().GetPlayers(m_PlayerScratch);
-            for (i = 0; i < m_PlayerScratch.Count(); i++)
+            int playerCount = m_PlayerScratch.Count();
+            for (i = 0; i < playerCount; i++)
             {
                 Human h = Human.Cast(m_PlayerScratch[i]);
                 if (!h)
