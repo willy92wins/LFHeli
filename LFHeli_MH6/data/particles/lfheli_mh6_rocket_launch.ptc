@@ -1,0 +1,94 @@
+EffectDef {
+ Emitors {
+  EmitorDef flash {
+   ConeAngle 360 0 20
+   MaxNum 8
+   BirthRate 260
+   Material "{D252F1C26CBA12FA}Graphics/Particles/materials/fire/fire_flare_03.emat"
+   SizeMultiplier 1.3
+   SizeRND 0.3
+   RandomAngle 1
+   BillboardingType Full
+   Velocity 9
+   VelocityRND 4
+   RandomFrame 1
+   LifeTime 0.08
+   LifeTimeRND 0.03
+   Color {
+    0 1 0.95 0.8 1 1 0.5 0.15
+   }
+   Alpha {
+    0 1 1 0
+   }
+   Size {
+    0 0.7 1 1
+   }
+   EffectTime 0.06
+   Repeat 0
+  }
+  EmitorDef backblast {
+   ConeAngle 360 0 14
+   MaxNum 44
+   BirthRate 420
+   Offset 0 0.2 0
+   Material "{06C185200574A055}Graphics/Particles/materials/smoke/smoke_cloud_01_b_trans_roadflare_01.emat"
+   SizeMultiplier 1
+   SizeRND 0.3
+   RandomRotDir 1
+   RotMultiplier 30
+   RandomAngle 1
+   Velocity 22
+   VelocityRND 14
+   VelAffect 0
+   AirResistance 5
+   AirResistanceRND 1.5
+   GravityMultiply -0.01
+   Wind 1
+   RandomFrame 1
+   LifeTime 1.7
+   LifeTimeRND 0.6
+   Color {
+    0 1 0.9 0.75 0.08 0.9 0.9 0.9 1 0.7 0.7 0.7
+   }
+   Alpha {
+    0 0 0.03 0.5 0.35 0.25 1 0
+   }
+   Size {
+    0 0.3 0.12 0.8 0.5 1.5 1 2.1
+   }
+   EffectTime 0.1
+   Repeat 0
+  }
+  EmitorDef sparks {
+   ConeAngle 360 0 24
+   MaxNum 22
+   BirthRate 260
+   Material "{0B22CDEBF6A47216}Graphics/Particles/materials/fire/sparks_04.emat"
+   ScaleX 0.2
+   ScaleY 1
+   SizeMultiplier 0.14
+   SizeRND 0.03
+   StretchMultiplier 0
+   StreakFullUV 1
+   VelAngle 1
+   BillboardingType Full
+   Velocity 16
+   VelocityRND 8
+   VelAffect 0
+   AirResistance 3
+   AirResistanceRND 1
+   GravityMultiply 1
+   RandomFrame 1
+   LifeTime 0.25
+   LifeTimeRND 0.12
+   Alpha {
+    0 1 1 0
+   }
+   Size {
+    0 1 1 0.4
+   }
+   EffectTime 0.08
+   Repeat 0
+  }
+ }
+}

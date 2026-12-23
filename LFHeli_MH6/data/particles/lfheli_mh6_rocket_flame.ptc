@@ -1,0 +1,54 @@
+EffectDef {
+ Emitors {
+  EmitorDef flame {
+   MaxNum 10
+   BirthRate 90
+   LocalTransform 1
+   Offset 0 0.25 0
+   Material "{D252F1C26CBA12FA}Graphics/Particles/materials/fire/fire_flare_03.emat"
+   SizeMultiplier 0.8
+   SizeRND 0.2
+   RandomAngle 1
+   BillboardingType Full
+   Velocity 7
+   VelocityRND 2
+   RandomFrame 1
+   LifeTime 0.08
+   LifeTimeRND 0.02
+   Color {
+    0 1 0.95 0.8 1 1 0.45 0.12
+   }
+   Alpha {
+    0 1 0.5 0.8 1 0
+   }
+   Size {
+    0 1 1 0.35
+   }
+   Repeat 1
+  }
+  EmitorDef glow {
+   MaxNum 4
+   BirthRate 40
+   LocalTransform 1
+   Offset 0 0.2 0
+   Material "{CB7AF4FD8ACBFDFC}Graphics/Particles/materials/glow/glow1.emat"
+   SizeMultiplier 3
+   SizeRND 0.3
+   RandomAngle 1
+   BillboardingType Full
+   Velocity 0
+   LifeTime 0.08
+   LifeTimeRND 0.02
+   Color {
+    0 1 0.78 0.45 1 1 0.6 0.25
+   }
+   Alpha {
+    0 0.5 0.5 0.6 1 0
+   }
+   Size {
+    0 1 1 0.9
+   }
+   Repeat 1
+  }
+ }
+}

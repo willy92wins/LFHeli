@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<spawnabletypes>
+    <type name="LFHeli_MH6">
+        <damage min="0.0" max="0.0"/>
+        <attachments chance="1.00">
+            <item name="CarBattery" chance="1.00"/>
+        </attachments>
+        <attachments chance="1.00">
+            <item name="SparkPlug" chance="1.00"/>
+        </attachments>
+        <attachments chance="1.00">
+            <item name="HeadlightH7" chance="1.00"/>
+        </attachments>
+    </type>
+    <type name="LFHeli_MH6_Transport">
+        <damage min="0.0" max="0.0"/>
+        <attachments chance="1.00">
+            <item name="CarBattery" chance="1.00"/>
+        </attachments>
+        <attachments chance="1.00">
+            <item name="SparkPlug" chance="1.00"/>
+        </attachments>
+        <attachments chance="1.00">
+            <item name="HeadlightH7" chance="1.00"/>
+        </attachments>
+    </type>
+</spawnabletypes>
