@@ -7,11 +7,24 @@ The repository has two parts, and they are meant to be used separately:
 - **`LFHeliCore` is the framework.** It is a script mod that supplies the flight logic: the per-tick solver, the
   state machine, the network authority, the pilot inputs, the HUD and the FLIR sight. It contains no helicopter
   models and no concrete helicopter classes.
-- **`LFHeli_OH1` and `LFHeli_HH60G` are helicopters.** Each one is a separate addon that declares a `config.cpp` and a
+- **The other `LFHeli_*` folders are helicopters.** Each one is a separate addon that declares a `config.cpp` and a
   `model.cfg` and extends the framework base class. They show how an airframe plugs into the framework, and they are
   the template for your own.
 
 If you want to build a helicopter for DayZ, take `LFHeliCore` as it is and write your own airframe addon next to it.
+
+## The helicopters
+
+| Addon | Class to spawn | Seats | What it brings |
+|---|---|---|---|
+| `LFHeli_OH1` | `LFHeli_OH1` | 2 | Doors as separate parts and a FLIR sight. |
+| [`LFHeli_MH6`](docs/LFHeli_MH6.md) | `LFHeli_MH6`, `LFHeli_MH6_Transport` | 4 | Fourteen rockets that the pilot fires one by one, each of them a part of its own, and a FLIR ball that turns all the way round. The transport carries no rockets. |
+| [`LFHeli_HH60G`](docs/LFHeli_HH60G.md) | `LFHeli_HH60G_Armed` | 10 | Four detachable doors and two door gunners with an M240 each. Code and configuration only, its models are not included. |
+| [`LFHeli_V22`](docs/LFHeli_V22.md) | `LFHeli_V22` | 10 | Tilting nacelles, a rear ramp and tie-downs for a quad bike. |
+| [`LFHeli_Scrap`](docs/LFHeli_Scrap.md) | `LFHeli_Scrap` | 1 | Open frame with four removable kits: magnet, crop duster, twin miniguns and flamethrower. |
+| [`LFHeli_Gaviota`](docs/validation/gaviota-b07-candidate.md) | `LFHeli_Gaviota` | 1 | Homemade airframe that runs on a power generator of the game. |
+
+Every helicopter needs `LFHeliCore` and none needs another one. Load the core first, on the server and on every client.
 
 ## What you get
 
@@ -26,16 +39,29 @@ If you want to build a helicopter for DayZ, take `LFHeliCore` as it is and write
 - A client HUD (`LFHeliHUD`) laid out on a 1920x1080 canvas and scaled to the screen.
 - A FLIR sight with three vision modes (normal, NVG, thermal); the thermal view is driven by a post-process requester
   (`PPERequester_LFHeliFLIRThermal`).
+- Fire control for the airframes that carry weapons: one shot for every click, one per second while the button is held,
+  and the shots left on the HUD. What a shot is belongs to the airframe.
+- Flight traits that each airframe turns on in its own config: a bank that stays where the pilot leaves it, a drag for
+  cruise speed, a tank measured in hours of flight and a collective that answers at once on the machine of the pilot.
+- A pilot side that flies the same step as the server and spreads the corrections out instead of jumping
+  (`LFHeliOwnerSync`).
 - Doors handled as separate `CarDoor` items with open and close actions.
 - Per-class flight tuning in a JSON file under the server profile (`$profile:LFHeli/<classname>.json`).
 
 ## Status
 
-- Developed on DayZ 1.29.163709 and brought up on DayZ 1.30.164289 (DayZDiag) in November 2026: server and client
-  compile, and the project's scripted landing and FLIR checks pass. A human flight pass on 1.30 is still pending.
+- Developed on DayZ 1.29 and now run on DayZ 1.30.164484 (DayZDiag, dedicated server and one client). The framework and
+  the six helicopters load together there and compile without script errors, with the exception of the next point.
+- `LFHeli_MH6/scripts/4_World/LFHeli_MH6_Exits.c`, which decides where people end when they leave the MH-6, is newer than
+  the last game session. It has passed the offline checks only.
+- The MH-6 is the only one flown by hand since the flight traits were added. The speed and handling of the OH-1, the
+  HH-60G and the V-22 come from a simulation of the flight code. The Scrap and the Gaviota declare none of the traits, so
+  they keep the flight they had.
+- The pilot side of `LFHeliOwnerSync.c` has been checked in a simulator that runs the code of the mod and has been loaded
+  in the game. A clean flight by hand is still pending.
 - The helicopters are working examples, not finished art.
 - Enforce Script has no offline compiler. Compilation is only confirmed when the game starts.
-- The build scripts and the automated flight bench used during development are not part of this first public drop.
+- The build scripts and the automated flight bench used during development are not part of this repository.
 
 ## Repository layout
 
@@ -43,8 +69,13 @@ If you want to build a helicopter for DayZ, take `LFHeliCore` as it is and write
 |---|---|
 | `LFHeliCore/` | The framework addon: `config.cpp`, `inputs.xml`, `stringtable.csv`, the scripts under `scripts/`, the FLIR thermal data under `data/` and the HUD and FLIR layouts and textures under `gui/`. |
 | `LFHeli_OH1/` | A two-seat helicopter with doors and a FLIR turret: `config.cpp`, `models/model.cfg`, the models and their textures. The models and textures have their own terms, see below. |
-| `LFHeli_HH60G/` | A ten-seat helicopter. Only `config.cpp` and `models/model.cfg` are here; its models are not included. |
-| `examples/tuning/` | The tuning JSON files used in development for both helicopters, as a starting point for your own. |
+| `LFHeli_MH6/` | A light helicopter with rocket pods and its transport version: scripts, three models, textures, sounds, particle effects and the get-out clips. |
+| `LFHeli_HH60G/` | A ten-seat helicopter: scripts, user interface, `config.cpp` and `models/model.cfg`. Its models and textures are not included. |
+| `LFHeli_V22/` | A tiltrotor with a cargo hold: script, model and textures. |
+| `LFHeli_Scrap/` | A one-seat open helicopter and its four kits: scripts, five models, textures and user interface. |
+| `LFHeli_Gaviota/` | A one-seat homemade helicopter: script, model and textures. |
+| `docs/` | One page per helicopter, optional Central Economy entries and validation notes. |
+| `examples/tuning/` | The flight profile of each class, as used in development. |
 | `THIRD-PARTY.md` | What in this repository comes from other authors, and under which terms. |
 
 ## How it fits together
@@ -65,14 +96,24 @@ The framework reads a small set of `lfheli*` parameters from the airframe's `con
 | `lfheliAglOriginShiftM` | float | Model-origin offset used in the above-ground-level calculation. | `1.295445` (`LFHeli_OH1`) |
 | `lfheliHasFlir` | int (bool) | Declares that the airframe carries the FLIR sight. | `1` (`LFHeli_OH1`) |
 | `lfheliCrewSeatCount` | int | Number of crew seats the core must map for get-in. | `10` (`LFHeli_HH60G`) |
+| `lfheliRollHold` | int (bool) | The bank stays where the pilot leaves it instead of going back to level. | `1` (`LFHeli_MH6`) |
+| `lfheliCruiseDrag` | float, 1/m | Square-law drag above 10 m/s. It sets the top speed; without it the hover assist holds every airframe at 75 to 100 km/h. | `0.0049` (`LFHeli_MH6`) |
+| `lfheliFuelHours` | float | Hours of flight in a full tank. Without it only the fuel use of the engine counts. | `1` (`LFHeli_V22`) |
+| `lfheliPredictCollective` | int (bool) | The machine of the pilot computes the collective too, instead of waiting for the server. | `1` (`LFHeli_OH1`) |
+| `lfheliOwnerExact` | int (bool) | Turns `LFHeliOwnerSync` on or off. By default it follows `lfheliPredictCollective`. | not set |
+| `lfheliPipperNoseMS`, `lfheliPipperTailMS` | float[3] | Two points of the model that give the line of sight. Without both the HUD draws no pipper. | `LFHeli_OH1`, `LFHeli_MH6` |
+
+An airframe with weapons overrides two methods of `LFHeli_Base`: `LFHeliShoot()`, called on the client of the pilot for
+each shot, and `LFHeliHudAmmo()`, the shots left on each side. `LFHeli_MH6` is the example.
 
 The framework itself requires only vanilla addons: `DZ_Data`, `DZ_Scripts`, `DZ_Vehicles_Wheeled` and
 `DZ_Vehicles_Parts`.
 
 ## Making your own helicopter
 
-The two example addons are the working reference. `LFHeli_OH1/config.cpp` and `LFHeli_HH60G/config.cpp` show each
-step with real values, and their `models/model.cfg` files show the skeleton and animation side.
+`LFHeli_OH1` and `LFHeli_HH60G` are the reference for the steps below. Their `config.cpp` files show each step with real
+values, and their `models/model.cfg` files show the skeleton and animation side. `LFHeli_Gaviota` is the smallest
+complete airframe, with its model.
 
 1. Create a new top-level folder with its own `config.cpp`. In `CfgPatches`, list your airframe class in `units[]`
    and set `requiredAddons[] = {"LFHeliCore"}`. See `CfgPatches` in both example `config.cpp` files.
@@ -119,9 +160,12 @@ button in the same preset, except the recover action.
 | `UALFHeliYawLeft` | `Q` | Yaw left |
 | `UALFHeliYawRight` | `E` | Yaw right |
 | `UALFHeliRecover` | `X` | Recover |
+| `UALFHeliShoot` | Right mouse button | Fire, in the airframes that carry weapons |
 
-The FLIR session reads its own keys: `ESC` or `Space` exits, `Q` cycles the vision mode, `W`, `A`, `S` and `D` pan
-the sight, and `+` and `-` zoom. These are keys of the FLIR session, not part of the flight preset above.
+The FLIR session reads its own controls: `ESC` or `Space` exits, `Q` cycles the vision mode, the mouse or `W`, `A`, `S`
+and `D` pan the sight, and the wheel or `+` and `-` zoom. These are keys of the FLIR session, not part of the flight
+preset above. The door guns of the HH-60G and the kits of the Scrap have their own keys, `K` and `O`, described in their
+pages.
 
 ## Tuning
 
@@ -129,6 +173,11 @@ Every airframe class gets its own tuning file at `$profile:LFHeli/<classname>.js
 when the vehicle initialises; if the file does not exist, it is created with the built-in defaults. The JSON keys are
 the public field names of `LFHeliTuningData` (`LFHeliCore/scripts/3_game/LFHeli/LFHeliTuning.c`), where every field
 is declared with its default.
+
+Those built-in defaults are the first flight model of the framework, which writes the velocity of the body. The airframes
+of this repository are meant to fly with forces (`VerticalForceMode` and `AttitudeForceMode` at `1`): with the server
+stopped, copy the file of the class from `examples/tuning/` to `$profile:LFHeli/`. The MH-6 writes a profile with those
+modes by itself the first time. The Gaviota has no example yet.
 
 A few example fields with their default value:
 
@@ -148,10 +197,14 @@ any airframe. The PBO prefix of each addon is in its `$PBOPREFIX$` file: note th
 `LFHeli`, not the folder name, because the model files embed that path. There is no separate compile step; Enforce
 Script is compiled by the game when it starts.
 
+The `.p3d` files are editable MLOD models. Binarize them with DayZ Tools with the `model.cfg` of the addon next to them,
+and pack the result with the rest of the files.
+
 ## Third-party content
 
 Not everything here is under the MIT license. The OH-1 models and textures are a rework of a free model whose author
-allows non-commercial use only, and the HH-60G models are not included at all. `THIRD-PARTY.md` has the details.
+allows non-commercial use only, the HH-60G models are not included at all, and a few small files derive from the game.
+`THIRD-PARTY.md` has the details.
 
 ## Design references
 

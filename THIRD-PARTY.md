@@ -20,17 +20,28 @@ is sold or monetised. The MIT license does not apply to them.
 
 ## HH-60G (`LFHeli_HH60G/`)
 
-Only `config.cpp` and `models/model.cfg` are published. They were written for this project and are under the MIT
-license. The HH-60G models and textures used during development are not included: they were converted from a
-third-party add-on whose own notes credit commercial games as the source of the meshes, so they are not ours to
-relicense or redistribute here. To use this airframe, supply your own model with the selections, memory points and
-proxies that `config.cpp` and `model.cfg` expect.
+Only the scripts, the configuration files, the user interface and the texts are published. They were written for this
+project and are under the MIT license. The HH-60G models, textures and materials used during development are not
+included: they were converted from a third-party add-on whose own notes credit commercial games as the source of the
+meshes, so they are not ours to relicense or redistribute here. To use this airframe, supply your own models with the
+selections, memory points and proxies that `config.cpp` and `model.cfg` expect.
+
+## MH-6, V-22, Scrap and Gaviota
+
+The models, textures, sounds and particle effects of `LFHeli_MH6/`, `LFHeli_V22/`, `LFHeli_Scrap/` and `LFHeli_Gaviota/`
+were made for this project and are under the MIT license, except for the files listed under "DayZ game data" below. They
+name materials, textures and proxies of the game by their path; none of those game files is included.
+
+The textures of the Scrap are based in part on surfaces of [Poly Haven](https://polyhaven.com/license), which publishes
+them under CC0: Metal Plate 02, Blue Metal Plate, Rusty Metal 02, Rusty Metal 03 and Rusty Metal 04.
 
 ## DayZ game data
 
 - `LFHeli_OH1/proxies/civiliansedan_driver.p3d` is the crew proxy of the vanilla CivilianSedan.
 - The glass material `LFHeli_OH1/models/data/oh1_glass.rvmat` was cloned from the vanilla CivilianSedan glass
   material, and the body materials follow the vanilla vehicle material pattern.
+- The clips `LFHeli_MH6/anims/*.anm` are the get-out clips of the vanilla CivilianSedan. Only the track that moves the
+  character away from the seat is different.
 
 These derive from DayZ game data by Bohemia Interactive and are only meant to be used with DayZ.
 
