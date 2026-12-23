@@ -3,9 +3,12 @@
 A tiltrotor with two flight seats, eight troop seats and a cargo hold. Load it after the core on the server and on every
 client: `-mod=@LFHeliCore;@LFHeli_V22`. The class is `LFHeli_V22`.
 
-A new airframe needs a `CarBattery`, a `SparkPlug` and fuel to start, and a `CarRadiator` with coolant: below half of the
-coolant, the engine damages itself while it runs. It also takes two `HeadlightH7`. The tank holds 240 L, about one hour of
-flight.
+A new airframe needs a `CarBattery`, a `SparkPlug` and fuel to start. It also takes two `HeadlightH7`. The tank holds 240 L,
+about one hour of flight.
+
+It needs a `CarRadiator` with coolant too: below half of the coolant, the engine damages itself while it runs. Players
+cannot refill it, because the model has no radiator to aim at, so fill it when you spawn the airframe. `OnDebugSpawn()`
+mounts those parts and fills the fuel, the coolant and the oil.
 
 ## Flying
 
