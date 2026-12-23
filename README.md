@@ -17,7 +17,7 @@ If you want to build a helicopter for DayZ, take `LFHeliCore` as it is and write
 
 | Addon | Class to spawn | Seats | What it brings |
 |---|---|---|---|
-| `LFHeli_OH1` | `LFHeli_OH1` | 2 | Doors as separate parts and a FLIR sight. |
+| [`LFHeli_OH1`](docs/LFHeli_OH1.md) | `LFHeli_OH1` | 2 | Doors as separate parts and a FLIR sight. |
 | [`LFHeli_MH6`](docs/LFHeli_MH6.md) | `LFHeli_MH6`, `LFHeli_MH6_Transport` | 4 | Fourteen rockets that the pilot fires one by one, each of them a part of its own, and a FLIR ball that turns all the way round. The transport carries no rockets. |
 | [`LFHeli_HH60G`](docs/LFHeli_HH60G.md) | `LFHeli_HH60G_Armed` | 10 | Four detachable doors and two door gunners with an M240 each. Code and configuration only, its models are not included. |
 | [`LFHeli_V22`](docs/LFHeli_V22.md) | `LFHeli_V22` | 10 | Tilting nacelles, a rear ramp and tie-downs for a quad bike. |
@@ -162,10 +162,10 @@ button in the same preset, except the recover action.
 | `UALFHeliRecover` | `X` | Recover |
 | `UALFHeliShoot` | Right mouse button | Fire, in the airframes that carry weapons |
 
-The FLIR session reads its own controls: `ESC` or `Space` exits, `Q` cycles the vision mode, the mouse or `W`, `A`, `S`
-and `D` pan the sight, and the wheel or `+` and `-` zoom. These are keys of the FLIR session, not part of the flight
-preset above. The door guns of the HH-60G and the kits of the Scrap have their own keys, `K` and `O`, described in their
-pages.
+The FLIR sight opens only on a server, not in a single-player session. It reads its own controls: `ESC` or `Space`
+exits, `Q` cycles the vision mode, the mouse or `W`, `A`, `S` and `D` pan the sight, and the wheel or `+` and `-` zoom.
+These are keys of the FLIR session, not part of the flight preset above. The door guns of the HH-60G and the kits of the
+Scrap have their own keys, `K` and `O`, described in their pages.
 
 ## Tuning
 
