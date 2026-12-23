@@ -99,7 +99,10 @@ class LFHeliHUD
     protected int m_LastScreenW;
     protected int m_LastScreenH;
     protected int m_LastEngineState;
-    protected int m_LastPaletteKey;
+    protected int m_LastMainColor;
+    protected int m_LastVsColor;
+    protected int m_LastFuelColor;
+    protected int m_LastFuelLit;
     protected int m_LastAglTxt;
     protected int m_LastVsTxt;
     protected int m_LastHdgTxt;
@@ -217,7 +220,6 @@ class LFHeliHUD
         InsertIfPresent(m_MainWidgets, m_GsFill);
         InsertIfPresent(m_MainWidgets, m_HdgValue);
         InsertIfPresent(m_MainWidgets, m_AltValue);
-        InsertIfPresent(m_MainWidgets, m_VsValue);
         InsertIfPresent(m_MainWidgets, m_GsValue);
 
         if (!AddNamedWidget(m_MainWidgets, "HdgBox"))
@@ -390,7 +392,10 @@ class LFHeliHUD
         m_LastScreenW = -1;
         m_LastScreenH = -1;
         m_LastEngineState = -1;
-        m_LastPaletteKey = -1;
+        m_LastMainColor = 0;
+        m_LastVsColor = 0;
+        m_LastFuelColor = 0;
+        m_LastFuelLit = -1;
         m_LastAglTxt = -99999;
         m_LastVsTxt = -99999;
         m_LastHdgTxt = -99999;
@@ -1090,31 +1095,6 @@ class LFHeliHUD
 
     protected void ApplyPalette(bool engineOn)
     {
-        int fuelLit = Math.Round(m_FuelFrac * FUEL_SEGMENTS);
-        if (fuelLit < 0)
-            fuelLit = 0;
-        if (fuelLit > FUEL_SEGMENTS)
-            fuelLit = FUEL_SEGMENTS;
-
-        int warning = 0;
-        if (m_FuelFrac <= WARN_FUEL_FRAC)
-            warning = 1;
-        if (m_Vs <= WARN_SINK_MPS && m_Agl <= WARN_SINK_AGL_M)
-            warning = 2;
-        if (!engineOn && m_Agl > 3.0)
-            warning = 3;
-
-        int engineKey = 0;
-        if (engineOn)
-            engineKey = 1;
-        int lowFuelKey = 0;
-        if (m_FuelFrac <= WARN_FUEL_FRAC)
-            lowFuelKey = 1;
-        int paletteKey = engineKey * 10000 + warning * 1000 + lowFuelKey * 100 + fuelLit;
-        if (paletteKey == m_LastPaletteKey)
-            return;
-        m_LastPaletteKey = paletteKey;
-
         int mainColor = COL_OFF;
         int secondaryColor = COL_OFF;
         int trackColor = COL_OFF;
@@ -1125,15 +1105,49 @@ class LFHeliHUD
             trackColor = COL_TRACK;
         }
 
-        SetBucketColor(m_MainWidgets, mainColor);
-        SetBucketColor(m_SecondaryWidgets, secondaryColor);
-        SetBucketColor(m_TrackWidgets, trackColor);
+        // Only engine transitions change the three shared widget palettes.
+        if (mainColor != m_LastMainColor)
+        {
+            m_LastMainColor = mainColor;
+            SetBucketColor(m_MainWidgets, mainColor);
+            SetBucketColor(m_SecondaryWidgets, secondaryColor);
+            SetBucketColor(m_TrackWidgets, trackColor);
+        }
 
+        // VS is a colour-only warning, without a text caption. Keep it outside
+        // the main bucket so an engine transition cannot overwrite a held red cue.
+        int vsColor = mainColor;
+        if (m_Vs <= WARN_SINK_MPS && m_Agl <= WARN_SINK_AGL_M)
+            vsColor = COL_RED;
+        if (!engineOn && m_Agl > 3.0)
+            vsColor = COL_RED;
+        if (vsColor != m_LastVsColor)
+        {
+            m_LastVsColor = vsColor;
+            m_VsValue.SetColor(vsColor);
+        }
+
+        // With the engine off, both lit and unlit segments are COL_OFF.
         int fuelOnColor = mainColor;
-        if (engineOn && m_FuelFrac <= WARN_FUEL_FRAC)
-            fuelOnColor = COL_AMBER;
-        m_FuelIcon.SetColor(fuelOnColor);
-
+        int fuelLit = 0;
+        if (engineOn)
+        {
+            if (m_FuelFrac <= WARN_FUEL_FRAC)
+                fuelOnColor = COL_AMBER;
+            fuelLit = Math.Round(m_FuelFrac * FUEL_SEGMENTS);
+            if (fuelLit < 0)
+                fuelLit = 0;
+            if (fuelLit > FUEL_SEGMENTS)
+                fuelLit = FUEL_SEGMENTS;
+        }
+        if (fuelOnColor == m_LastFuelColor && fuelLit == m_LastFuelLit)
+            return;
+        if (fuelOnColor != m_LastFuelColor)
+        {
+            m_LastFuelColor = fuelOnColor;
+            m_FuelIcon.SetColor(fuelOnColor);
+        }
+        m_LastFuelLit = fuelLit;
         int i;
         for (i = 0; i < m_FuelSegs.Count(); i++)
         {
@@ -1142,15 +1156,6 @@ class LFHeliHUD
             else
                 m_FuelSegs.Get(i).SetColor(trackColor);
         }
-
-        // No text captions: a centred caption breaks the instrument-panel reading
-        // the rest of the HUD asks for. Sink rate is read off the ALT and VS
-        // fields, fuel has its own gauge, and an engine fault is meant to get a
-        // blinking light instead. The VS field still turns red so the descent cue
-        // survives without words.
-        m_VsValue.SetColor(mainColor);
-        if (warning >= 2)
-            m_VsValue.SetColor(COL_RED);
     }
 
     protected void SetBucketColor(array<Widget> bucket, int color)
