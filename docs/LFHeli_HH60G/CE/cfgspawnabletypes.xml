@@ -1,0 +1,42 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<spawnabletypes>
+    <type name="LFHeli_HH60G_Armed">
+        <damage min="0.0" max="0.0"/>
+        <attachments chance="1.00">
+            <item name="CarBattery" chance="1.00"/>
+        </attachments>
+        <attachments chance="1.00">
+            <item name="SparkPlug" chance="1.00"/>
+        </attachments>
+        <attachments chance="1.00">
+            <item name="HeadlightH7" chance="1.00"/>
+        </attachments>
+        <attachments chance="1.00">
+            <item name="HeadlightH7" chance="1.00"/>
+        </attachments>
+        <attachments chance="1.00">
+            <item name="LFHH_Door_1" chance="1.00"/>
+        </attachments>
+        <attachments chance="1.00">
+            <item name="LFHH_Door_2" chance="1.00"/>
+        </attachments>
+        <attachments chance="1.00">
+            <item name="LFHH_Door_3" chance="1.00"/>
+        </attachments>
+        <attachments chance="1.00">
+            <item name="LFHH_Door_4" chance="1.00"/>
+        </attachments>
+    </type>
+    <type name="LFHH_Door_1">
+        <damage min="0.0" max="0.0"/>
+    </type>
+    <type name="LFHH_Door_2">
+        <damage min="0.0" max="0.0"/>
+    </type>
+    <type name="LFHH_Door_3">
+        <damage min="0.0" max="0.0"/>
+    </type>
+    <type name="LFHH_Door_4">
+        <damage min="0.0" max="0.0"/>
+    </type>
+</spawnabletypes>
