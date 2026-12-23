@@ -5,9 +5,12 @@ A light helicopter with two seats, one behind the other. Load it after the core 
 
 ## Parts
 
-A new airframe needs a `CarBattery`, a `SparkPlug` and fuel to start, and a `CarRadiator` with coolant: below half of the
-coolant, the engine damages itself while it runs. It also takes two `HeadlightH7`. The tank holds 90 L, about one hour of
-flight.
+A new airframe needs a `CarBattery`, a `SparkPlug` and fuel to start. It also takes two `HeadlightH7`. The tank holds 90 L,
+about one hour of flight.
+
+It needs a `CarRadiator` with coolant too: below half of the coolant, the engine damages itself while it runs. Players
+cannot refill it, because the model has no radiator to aim at, so fill it when you spawn the airframe. `OnDebugSpawn()`
+mounts those parts and fills the fuel, the coolant and the oil.
 
 The doors are separate parts: `LFHeli_door_1` for the front seat and `LFHeli_door_2` for the rear one. They open and close
 from outside and from the seat.
