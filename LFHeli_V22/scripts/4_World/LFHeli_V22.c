@@ -11,6 +11,13 @@ class LFHeli_V22 extends LFHeli_Placeholder
         return "0 1.5 0";
     }
 
+    // The model has no radiator to aim at, so nobody could refill the coolant. CarScript damages
+    // the engine every second below half of the coolant while the car radiator stays vital.
+    override bool IsVitalRadiator()
+    {
+        return false;
+    }
+
     protected float m_V22Tilt;
 
     // Real LFQuad, no copy, inventory transfer or dependency on the LFQuad script type.

@@ -3,17 +3,17 @@
 //
 // OH-1 airframe (phase-2 model v1) as a CONTENT PACK on top of LFHeliCore.
 // requiredAddons LFHeliCore for the flight logic + the LFHeli_Placeholder base
-// class + its script binding. This PBO only adds the concrete CfgVehicles class
-// plus the OH-1 model/textures/proxies. No scripts, no CfgMods (those live in
-// LFHeliCore).
+// class. This PBO adds the concrete CfgVehicles class, the OH-1
+// model/textures/proxies and a script class that only turns off the radiator
+// rule of the cars. The flight lives in LFHeliCore.
 //
 // Internal PBO prefix is LFHeli (NOT LFHeli_OH1): the OH-1 .p3d embed proxy
 // paths (\LFHeli\models\..., \LFHeli\proxies\...) and face texture/material
 // paths (LFHeli\models\data\...) authored against that namespace. Keeping the
 // prefix = LFHeli lets the green model ship byte-identical (no p3d surgery).
 // Safe because @LFHeli_OH1 and the legacy @LFHeli are never co-loaded, and
-// @LFHeliCore uses a distinct prefix (LFHeliCore). The class binding resolves
-// through LFHeli_Placeholder -> LFHeli_Base (config parent-chain binding).
+// @LFHeliCore uses a distinct prefix (LFHeliCore). The script class LFHeli_OH1
+// extends LFHeli_Placeholder, which extends LFHeli_Base.
 ////////////////////////////////////////////////////////////////////
 
 class CfgPatches
@@ -28,6 +28,25 @@ class CfgPatches
         requiredAddons[] = {"LFHeliCore"};
         author = "LF";
         version = "0.1.0";
+    };
+};
+
+class CfgMods
+{
+    class LFHeli_OH1
+    {
+        dir = "LFHeli";
+        name = "LFHeli | OH-1";
+        type = "mod";
+        dependencies[] = {"World"};
+        class defs
+        {
+            class worldScriptModule
+            {
+                value = "";
+                files[] = {"LFHeli/scripts/4_World"};
+            };
+        };
     };
 };
 
@@ -152,8 +171,9 @@ class CfgVehicles
         };
 
         // Override OffroadHatchback's UI categories. Logical attachments[] above
-        // still includes the hidden radiator, but no Niva hood/trunk/wheel slots
-        // leak into the helicopter inventory panel.
+        // still includes the hidden radiator, for the airframes saved with one,
+        // but no Niva hood/trunk/wheel slots leak into the helicopter inventory
+        // panel.
         class GUIInventoryAttachmentsProps
         {
             class Engine

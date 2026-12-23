@@ -52,8 +52,9 @@ Every helicopter needs `LFHeliCore` and none needs another one. Load the core fi
 
 - Developed on DayZ 1.29 and now run on DayZ 1.30.164484 (DayZDiag, dedicated server and one client). The framework and
   the six helicopters load together there and compile without script errors, with the exception of the next point.
-- `LFHeli_MH6/scripts/4_World/LFHeli_MH6_Exits.c`, which decides where people end when they leave the MH-6, is newer than
-  the last game session. It has passed the offline checks only.
+- Two changes are newer than the last game session and have passed the offline checks only:
+  `LFHeli_MH6/scripts/4_World/LFHeli_MH6_Exits.c`, which decides where people end when they leave the MH-6, and the
+  `IsVitalRadiator()` of the OH-1 and the V-22, which lets both fly without coolant.
 - The MH-6 is the only one flown by hand since the flight traits were added. The speed and handling of the OH-1, the
   HH-60G and the V-22 come from a simulation of the flight code. The Scrap and the Gaviota declare none of the traits, so
   they keep the flight they had.
@@ -68,7 +69,7 @@ Every helicopter needs `LFHeliCore` and none needs another one. Load the core fi
 | Path | What it is |
 |---|---|
 | `LFHeliCore/` | The framework addon: `config.cpp`, `inputs.xml`, `stringtable.csv`, the scripts under `scripts/`, the FLIR thermal data under `data/` and the HUD and FLIR layouts and textures under `gui/`. |
-| `LFHeli_OH1/` | A two-seat helicopter with doors and a FLIR turret: `config.cpp`, `models/model.cfg`, the models and their textures. The models and textures have their own terms, see below. |
+| `LFHeli_OH1/` | A two-seat helicopter with doors and a FLIR turret: `config.cpp`, a short script, `models/model.cfg`, the models and their textures. The models and textures have their own terms, see below. |
 | `LFHeli_MH6/` | A light helicopter with rocket pods and its transport version: scripts, three models, textures, sounds, particle effects and the get-out clips. |
 | `LFHeli_HH60G/` | A ten-seat helicopter: scripts, user interface, `config.cpp` and `models/model.cfg`. Its models and textures are not included. |
 | `LFHeli_V22/` | A tiltrotor with a cargo hold: script, model and textures. |
@@ -143,6 +144,9 @@ complete airframe, with its model.
    `LFHeli_OH1` in `LFHeli_OH1/config.cpp`.
 8. The flight tuning file is `$profile:LFHeli/<classname>.json`, where `<classname>` is your class name. Start from
    one of the files in `examples/tuning/`. See the Tuning section.
+9. If the model has no radiator, give your class a script that returns `false` from `IsVitalRadiator()`, as
+   `LFHeli_OH1/scripts/4_World/LFHeli_OH1.c` does. Otherwise the game damages the engine every second while the coolant is
+   below half, and nobody can refill it.
 
 ## Controls
 
