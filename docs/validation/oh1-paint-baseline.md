@@ -34,6 +34,14 @@ matches its non-`rd` counterpart exactly; the specular maps differ.
 That is an observation to consider if a defect changes with angle or
 lighting, not evidence that the specular map is at fault.
 
+## After the paint fix of December 2026
+
+The mirrored markings are corrected and the baseline above is kept as history. The hull, both doors and both rotors now
+take their colour from `oh1_fuselage_co.paa` with `oh1_fuselage.rvmat`, and the glass has its own texture,
+`oh1_glass_ca.paa`. The basecolor files named above are no longer used by any face, so they are not in the addon any more.
+The models also have two lighter levels of detail for the distance (`oh1_far1`, `oh1_far2`). The inventory tool reports no
+missing local reference.
+
 ## Reproduce the reported paint defect
 
 1. Record PBO hash, airframe classname, and DayZ version. Use one airframe

@@ -96,13 +96,19 @@ class CfgVehicles
     {
         scope = 2;
         displayName = "LFHeli OH-1";
-        descriptionShort = "LFHeli real airframe v1 (technical decimation; artist pass pending).";
+        descriptionShort = "Two-seat light scout helicopter. The rear seat operates the thermal sight.";
         model = "\LFHeli\models\LFHeli_OH1.p3d";
         // Per-airframe AGL datum and FLIR capability; LFHeliCore reads both once
         // in EEInit. The shift is the model-origin offset measured after the
         // 2026-08-12 recentre (LFHeliSnapshot.c).
         lfheliAglOriginShiftM = 1.295445;
         lfheliHasFlir = 1;
+        // A released bank stays, cruise drag for a 140 km/h top speed, one flight hour per tank.
+        lfheliRollHold = 1;
+        lfheliCruiseDrag = 0.0082;
+        lfheliPredictCollective = 1;
+        lfheliFuelHours = 1;
+        fuelCapacity = 90;
         // Model-space nose and tail points that define the pipper boresight line.
         lfheliPipperNoseMS[] = {0.000000, 0.382961, 5.826049};
         lfheliPipperTailMS[] = {0.000000, 0.467961, -2.248951};
