@@ -55,8 +55,8 @@ Every helicopter needs `LFHeliCore` and none needs another one. Load the core fi
 - Checked in the game: the OH-1 and the V-22 lose no engine health without coolant (eight minutes with the engine
   running, the V-22 on the ground only). Whoever leaves any of the four seats of the MH-6 lands on the ground and walks
   away. The V-22 appears with its engine whole on flat ground and on a slope of 0.3 degrees.
-- Two known defects, both on a slope of about two degrees: the V-22 can appear with 17 % less engine health, and the HH-60G
-  with half the health of its chassis. The second one has no fix yet.
+- Two known defects without a fix, both on a slope of about two degrees: the V-22 can appear with 17 % less engine health,
+  and the HH-60G with half the health of its chassis.
 - The MH-6 is the only one flown by hand since the flight traits were added. On autopilot, the OH-1 and a test copy of the
   V-22 with the same flight code took off, flew and landed without damage, within 10 % of the simulation of that code. The
   numbers of the HH-60G come from the simulation only. The Scrap and the Gaviota declare none of the traits, so they keep
