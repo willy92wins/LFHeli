@@ -51,13 +51,14 @@ Every helicopter needs `LFHeliCore` and none needs another one. Load the core fi
 ## Status
 
 - Developed on DayZ 1.29 and now run on DayZ 1.30.164484 (DayZDiag, dedicated server and one client). The framework and
-  the six helicopters load together there and compile without script errors, with the exception of the next point.
-- Two changes are newer than the last game session and have passed the offline checks only:
-  `LFHeli_MH6/scripts/4_World/LFHeli_MH6_Exits.c`, which decides where people end when they leave the MH-6, and the
-  `IsVitalRadiator()` of the OH-1 and the V-22, which lets both fly without coolant.
-- The MH-6 is the only one flown by hand since the flight traits were added. The speed and handling of the OH-1, the
-  HH-60G and the V-22 come from a simulation of the flight code. The Scrap and the Gaviota declare none of the traits, so
-  they keep the flight they had.
+  the six helicopters load together there and compile without script errors.
+- Checked in the game: the OH-1 and the V-22 lose no engine health without coolant (eight minutes with the engine
+  running, the V-22 on the ground only), and people walk away from the four seats of the MH-6.
+- Two known defects. Whoever leaves the MH-6 stands about 25 cm above the ground until the first step. A V-22 can appear
+  with a damaged engine (seen once, on a slight slope). Both fixes are written and wait for a test in the game.
+- The MH-6 is the only one flown by hand since the flight traits were added. An automatic flight of the OH-1 matched the
+  simulation of the flight code in top speed and acceleration. Its other numbers, and all of the HH-60G and the V-22, come
+  from that simulation only. The Scrap and the Gaviota declare none of the traits, so they keep the flight they had.
 - The pilot side of `LFHeliOwnerSync.c` has been checked in a simulator that runs the code of the mod and has been loaded
   in the game. A clean flight by hand is still pending.
 - The helicopters are working examples, not finished art.
