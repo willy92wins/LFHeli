@@ -22,7 +22,8 @@ flight. The optional Central Economy entries are in [`docs/LFHeli_MH6/CE`](LFHel
 
 People leave the helicopter at the point where they got in: the front seats ahead of the pods and the rear seats behind
 them. Each row has its own animation instance (`anims/*.asi`) and each seat its own get-out clip, because the game leaves
-the character where the clip ends. See `LFHeli_MH6_Exits.c`.
+the character where the clip ends. Each clip ends about half a metre above the ground, as those of the game do, and a
+short fall does the rest. See `LFHeli_MH6_Exits.c`.
 
 ## Shooting
 

@@ -18,6 +18,15 @@ class LFHeli_V22 extends LFHeli_Placeholder
         return false;
     }
 
+    // CarScript turns the impulse of a contact into damage with a coefficient sized for a car. The
+    // wheels of this model are solid and it weighs 15100 kg, so coming to rest at 1.2 m/s was enough
+    // to break the engine. Scaled by mass, the damage starts at the same speed as in a car. The crew
+    // keeps the coefficient of CarScript, which is already divided by the mass.
+    override protected float GetContactDamageCoef()
+    {
+        return 0.0055;
+    }
+
     protected float m_V22Tilt;
 
     // Real LFQuad, no copy, inventory transfer or dependency on the LFQuad script type.
