@@ -9,6 +9,9 @@ about one hour of flight.
 It needs no radiator and no coolant. The model has no radiator to aim at, so its script turns off the rule of the cars that
 damages an engine without coolant. For a test, `OnDebugSpawn()` mounts the parts and fills the tank.
 
+The script also lowers the damage of the contacts, which the game sizes for a car: this airframe weighs 15,100 kg and used
+to break its engine just by appearing on a slope. On about two degrees it can still appear with the engine at 83 %.
+
 ## Flying
 
 It flies with the controls of the core. The nacelles are a picture of the flight and do not change how it handles: they

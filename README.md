@@ -53,12 +53,14 @@ Every helicopter needs `LFHeliCore` and none needs another one. Load the core fi
 - Developed on DayZ 1.29 and now run on DayZ 1.30.164484 (DayZDiag, dedicated server and one client). The framework and
   the six helicopters load together there and compile without script errors.
 - Checked in the game: the OH-1 and the V-22 lose no engine health without coolant (eight minutes with the engine
-  running, the V-22 on the ground only), and people walk away from the four seats of the MH-6.
-- Two known defects. Whoever leaves the MH-6 stands about 25 cm above the ground until the first step. A V-22 can appear
-  with a damaged engine (seen once, on a slight slope). Both fixes are written and wait for a test in the game.
-- The MH-6 is the only one flown by hand since the flight traits were added. An automatic flight of the OH-1 matched the
-  simulation of the flight code in top speed and acceleration. Its other numbers, and all of the HH-60G and the V-22, come
-  from that simulation only. The Scrap and the Gaviota declare none of the traits, so they keep the flight they had.
+  running, the V-22 on the ground only). Whoever leaves any of the four seats of the MH-6 lands on the ground and walks
+  away. The V-22 appears with its engine whole on flat ground and on a slope of 0.3 degrees.
+- Two known defects, both on a slope of about two degrees: the V-22 can appear with 17 % less engine health, and the HH-60G
+  with half the health of its chassis. The second one has no fix yet.
+- The MH-6 is the only one flown by hand since the flight traits were added. On autopilot, the OH-1 and a test copy of the
+  V-22 with the same flight code took off, flew and landed without damage, within 10 % of the simulation of that code. The
+  numbers of the HH-60G come from the simulation only. The Scrap and the Gaviota declare none of the traits, so they keep
+  the flight they had.
 - The pilot side of `LFHeliOwnerSync.c` has been checked in a simulator that runs the code of the mod and has been loaded
   in the game. A clean flight by hand is still pending.
 - The helicopters are working examples, not finished art.
@@ -148,6 +150,9 @@ complete airframe, with its model.
 9. If the model has no radiator, give your class a script that returns `false` from `IsVitalRadiator()`, as
    `LFHeli_OH1/scripts/4_World/LFHeli_OH1.c` does. Otherwise the game damages the engine every second while the coolant is
    below half, and nobody can refill it.
+10. If the airframe weighs much more than a car, lower the damage of its contacts with `GetContactDamageCoef()`, as
+    `LFHeli_V22/scripts/4_World/LFHeli_V22.c` does. With the value of the cars, the V-22 broke its engine just by appearing
+    on a slope.
 
 ## Controls
 
