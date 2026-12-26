@@ -4,7 +4,8 @@
 // HH-60G Pave Hawk (GTA import) as a CONTENT PACK on top of LFHeliCore.
 // requiredAddons LFHeliCore for the flight logic + the LFHeli_Placeholder base
 // class + its script binding. The two prototype classes keep their original wiring.
-// Only the Armed class adds the side gunners.
+// Only the Armed class adds the side gunners, and the Cargo class, on top of it, trades the
+// rear row of seats for six barrel slots.
 //
 // Internal PBO prefix is LFHeli_HH60G (UNIQUE — migration rule #2): the .p3d embed
 // proxy/material paths against \LFHeli_HH60G\... so they resolve under this prefix
@@ -17,14 +18,14 @@ class CfgPatches
 {
     class LFHeli_HH60G_Pack
     {
-        units[] = {"LFHeli_HH60G","LFHeli_HH60G_V18","LFHeli_HH60G_Armed", "LFHH_Door_1", "LFHH_Door_2", "LFHH_Door_3", "LFHH_Door_4"};
+        units[] = {"LFHeli_HH60G","LFHeli_HH60G_V18","LFHeli_HH60G_Armed", "LFHeli_HH60G_Cargo", "LFHH_Door_1", "LFHH_Door_2", "LFHH_Door_3", "LFHH_Door_4", "LFHH_FeedBox"};
         weapons[] = {};
         requiredVersion = 0.1;
         // LFHeliCore provides LFHeli_Placeholder (config base + script binding)
         // and pulls in the DZ_* wheeled-vehicle addons transitively.
-        requiredAddons[] = {"LFHeliCore","DZ_Weapons_Ammunition","DZ_Weapons_Projectiles"};
+        requiredAddons[] = {"LFHeliCore","DZ_Weapons_Ammunition","DZ_Weapons_Projectiles","DZ_Gear_Containers","DZ_Gear_Cooking"};
         author = "LF";
-        version = "0.2.0";
+        version = "0.3.0";
     };
 };
 
@@ -109,6 +110,31 @@ class CfgSlots
         selection = "door_4";
         ghostIcon = "set:dayz_inventory image:doorfront";
     };
+    class Slot_LFHH_FeedL
+    {
+        name = "LFHH_FeedL";
+        displayName = "$STR_LFHH_FEEDL";
+        ghostIcon = "set:dayz_inventory image:bullets";
+    };
+    class Slot_LFHH_FeedR
+    {
+        name = "LFHH_FeedR";
+        displayName = "$STR_LFHH_FEEDR";
+        ghostIcon = "set:dayz_inventory image:bullets";
+    };
+    // The first four barrels use the slots of the M3S, which every barrel of the game fits.
+    class Slot_LFHH_Barrel5
+    {
+        name = "LFHH_Barrel5";
+        displayName = "#STR_CfgBarrel0";
+        ghostIcon = "set:dayz_inventory image:barrel";
+    };
+    class Slot_LFHH_Barrel6
+    {
+        name = "LFHH_Barrel6";
+        displayName = "#STR_CfgBarrel0";
+        ghostIcon = "set:dayz_inventory image:barrel";
+    };
 };
 
 class CfgNonAIVehicles
@@ -137,6 +163,42 @@ class CfgNonAIVehicles
         scope = 2;
         model = "\LFHeli_HH60G\models\PH_door_4.p3d";
         inventorySlot = "LFHH_Door_4";
+    };
+    class Proxylfhh_barrel_1 : ProxyVehiclePart
+    {
+        scope = 2;
+        model = "\LFHeli_HH60G\proxies\lfhh_barrel_1.p3d";
+        inventorySlot = "Truck_01_Barrel1";
+    };
+    class Proxylfhh_barrel_2 : ProxyVehiclePart
+    {
+        scope = 2;
+        model = "\LFHeli_HH60G\proxies\lfhh_barrel_2.p3d";
+        inventorySlot = "Truck_01_Barrel2";
+    };
+    class Proxylfhh_barrel_3 : ProxyVehiclePart
+    {
+        scope = 2;
+        model = "\LFHeli_HH60G\proxies\lfhh_barrel_3.p3d";
+        inventorySlot = "Truck_01_Barrel3";
+    };
+    class Proxylfhh_barrel_4 : ProxyVehiclePart
+    {
+        scope = 2;
+        model = "\LFHeli_HH60G\proxies\lfhh_barrel_4.p3d";
+        inventorySlot = "Truck_01_Barrel4";
+    };
+    class Proxylfhh_barrel_5 : ProxyVehiclePart
+    {
+        scope = 2;
+        model = "\LFHeli_HH60G\proxies\lfhh_barrel_5.p3d";
+        inventorySlot = "LFHH_Barrel5";
+    };
+    class Proxylfhh_barrel_6 : ProxyVehiclePart
+    {
+        scope = 2;
+        model = "\LFHeli_HH60G\proxies\lfhh_barrel_6.p3d";
+        inventorySlot = "LFHH_Barrel6";
     };
 };
 
@@ -182,6 +244,49 @@ class CfgVehicles
         inventorySlot[] = {"LFHH_Door_4"};
         weight = 15000;
         rotationFlags = 8;
+    };
+
+    // Ammunition of a door gun: a box per gun, fixed to the helicopter, with its own grid.
+    class Container_Base;
+    class LFHH_FeedBox : Container_Base
+    {
+        scope = 2;
+        displayName = "$STR_LFHH_BOX";
+        descriptionShort = "$STR_LFHH_BOX_DESC";
+        model = "\LFHeli_HH60G\models\LFHH_FeedBox.p3d";
+        inventorySlot[] = {"LFHH_FeedL", "LFHH_FeedR"};
+        weight = 6000;
+        itemSize[] = {5,4};
+        canBeDigged = 0;
+        soundImpactType = "metal";
+        class Cargo
+        {
+            itemsCargoSize[] = {5,4};
+            openable = 0;
+            allowOwnedCargoManipulation = 1;
+        };
+        class DamageSystem
+        {
+            class GlobalHealth
+            {
+                class Health
+                {
+                    hitpoints = 1000;
+                    healthLevels[] = {{1,{}},{0.7,{}},{0.5,{}},{0.3,{}},{0,{}}};
+                };
+            };
+        };
+    };
+
+    // The two barrel slots of the Cargo class that the M3S does not have.
+    class Barrel_ColorBase : Container_Base
+    {
+        inventorySlot[] += {"LFHH_Barrel5", "LFHH_Barrel6"};
+    };
+    class FireplaceBase;
+    class BarrelHoles_ColorBase : FireplaceBase
+    {
+        inventorySlot[] += {"LFHH_Barrel5", "LFHH_Barrel6"};
     };
 
     class LFHeli_Placeholder;   // external base (LFHeliCore)
@@ -252,21 +357,42 @@ class CfgVehicles
         displayName = "HH-60G Pave Hawk | M240";
         descriptionShort = "$STR_LFHH_DESC";
         model = "\LFHeli_HH60G\models\PaveHawk.p3d";
+        lfheliCrewSeatCount = 13;
         lfheliAglOriginShiftM = 0;
-        lfheliHasFlir = 0;
+        // The copilot has the sight of the ball under the nose: lfhh_sight.c.
+        lfheliHasFlir = 1;
+        // The blades stay solid at speed instead of swapping to the motion blur meshes.
+        lfheliRotorBlurSwap = 0;
         // A released bank stays, cruise drag for a 180 km/h top speed, one flight hour per tank.
         lfheliRollHold = 1;
         lfheliCruiseDrag = 0.0024;
         lfheliPredictCollective = 1;
         lfheliFuelHours = 1;
         fuelCapacity = 150;
-        attachments[] = {"CarBattery", "SparkPlug", "Reflector_1_1", "Reflector_2_1", "LFHH_Door_1", "LFHH_Door_2", "LFHH_Door_3", "LFHH_Door_4"};
+        attachments[] = {"CarBattery", "SparkPlug", "Reflector_1_1", "Reflector_2_1", "LFHH_Door_1", "LFHH_Door_2", "LFHH_Door_3", "LFHH_Door_4", "LFHH_FeedL", "LFHH_FeedR"};
         hiddenSelections[] = {};
         hiddenSelectionsTextures[] = {};
         hiddenSelectionsMaterials[] = {};
+        // Every seat is listed: a class that inherits this one and lists fewer has fewer seats.
+        class Crew
+        {
+            class Driver   { actionSel = "seat_driver"; proxyPos = "crewDriver"; getInPos = "pos_driver"; getInDir = "pos_driver_dir"; isDriver = 1; };
+            class CoDriver { actionSel = "seat_coDriver"; proxyPos = "crewCoDriver"; getInPos = "pos_coDriver"; getInDir = "pos_coDriver_dir"; isDriver = 0; };
+            class Cargo1   { actionSel = "seat_gunnerL"; proxyPos = "crewGunnerL"; getInPos = "pos_gunner_l"; getInDir = "pos_gunner_l_dir"; isDriver = 0; };
+            class Cargo2   { actionSel = "seat_gunnerR"; proxyPos = "crewGunnerR"; getInPos = "pos_gunner_r"; getInDir = "pos_gunner_r_dir"; isDriver = 0; };
+            class Cargo3   { actionSel = "seat_cargo1"; proxyPos = "crewCargo1"; getInPos = "pos_cargo1"; getInDir = "pos_cargo1_dir"; isDriver = 0; };
+            class Cargo4   { actionSel = "seat_cargo2"; proxyPos = "crewCargo2"; getInPos = "pos_cargo2"; getInDir = "pos_cargo2_dir"; isDriver = 0; };
+            class Cargo5   { actionSel = "seat_cargo3"; proxyPos = "crewCargo3"; getInPos = "pos_cargo3"; getInDir = "pos_cargo3_dir"; isDriver = 0; };
+            class Cargo6   { actionSel = "seat_cargo4"; proxyPos = "crewCargo4"; getInPos = "pos_cargo4"; getInDir = "pos_cargo4_dir"; isDriver = 0; };
+            class Cargo7   { actionSel = "seat_cargo5"; proxyPos = "crewCargo5"; getInPos = "pos_cargo5"; getInDir = "pos_cargo5_dir"; isDriver = 0; };
+            class Cargo8   { actionSel = "seat_cargo6"; proxyPos = "crewCargo6"; getInPos = "pos_cargo6"; getInDir = "pos_cargo6_dir"; isDriver = 0; };
+            class Cargo9   { actionSel = "seat_cargo7"; proxyPos = "crewCargo7"; getInPos = "pos_cargo7"; getInDir = "pos_cargo7_dir"; isDriver = 0; };
+            class Cargo10  { actionSel = "seat_cargo8"; proxyPos = "crewCargo8"; getInPos = "pos_cargo8"; getInDir = "pos_cargo8_dir"; isDriver = 0; };
+            class Cargo11  { actionSel = "seat_cargo9"; proxyPos = "crewCargo9"; getInPos = "pos_cargo9"; getInDir = "pos_cargo9_dir"; isDriver = 0; };
+        };
         class Cargo
         {
-            itemsCargoSize[] = {10,6};
+            itemsCargoSize[] = {10,30};
             allowOwnedCargoManipulation = 1;
         };
         class GUIInventoryAttachmentsProps
@@ -291,6 +417,13 @@ class CfgVehicles
                 description = "";
                 icon = "set:dayz_inventory image:cat_vehicle_body";
                 attachmentSlots[] = {"LFHH_Door_1", "LFHH_Door_2", "LFHH_Door_3", "LFHH_Door_4"};
+            };
+            class Guns
+            {
+                name = "$STR_LFHH_GUNS";
+                description = "";
+                icon = "set:dayz_inventory image:bullets";
+                attachmentSlots[] = {"LFHH_FeedL", "LFHH_FeedR"};
             };
         };
         // Preserve the names consumed by CarScript while replacing the inherited
@@ -444,6 +577,70 @@ class CfgVehicles
             class ph_pitch_l : ph_yaw_l {};
             class ph_yaw_r : ph_yaw_l {};
             class ph_pitch_r : ph_yaw_l {};
+            // The core tilts a ball with its sight. The one of this model is fixed.
+            class flir_pitch : ph_yaw_l {};
+        };
+    };
+
+    // The same helicopter without the rear row of seats, with room for six barrels in its place.
+    class LFHeli_HH60G_Cargo : LFHeli_HH60G_Armed
+    {
+        scope = 2;
+        displayName = "$STR_LFHH_NAME_DRUMS";
+        descriptionShort = "$STR_LFHH_DESC_DRUMS";
+        model = "\LFHeli_HH60G\models\PaveHawk_C.p3d";
+        lfheliCrewSeatCount = 10;
+        attachments[] = {"CarBattery", "SparkPlug", "Reflector_1_1", "Reflector_2_1", "LFHH_Door_1", "LFHH_Door_2", "LFHH_Door_3", "LFHH_Door_4", "LFHH_FeedL", "LFHH_FeedR", "Truck_01_Barrel1", "Truck_01_Barrel2", "Truck_01_Barrel3", "Truck_01_Barrel4", "LFHH_Barrel5", "LFHH_Barrel6"};
+        class Crew
+        {
+            class Driver   { actionSel = "seat_driver"; proxyPos = "crewDriver"; getInPos = "pos_driver"; getInDir = "pos_driver_dir"; isDriver = 1; };
+            class CoDriver { actionSel = "seat_coDriver"; proxyPos = "crewCoDriver"; getInPos = "pos_coDriver"; getInDir = "pos_coDriver_dir"; isDriver = 0; };
+            class Cargo1   { actionSel = "seat_gunnerL"; proxyPos = "crewGunnerL"; getInPos = "pos_gunner_l"; getInDir = "pos_gunner_l_dir"; isDriver = 0; };
+            class Cargo2   { actionSel = "seat_gunnerR"; proxyPos = "crewGunnerR"; getInPos = "pos_gunner_r"; getInDir = "pos_gunner_r_dir"; isDriver = 0; };
+            class Cargo3   { actionSel = "seat_cargo1"; proxyPos = "crewCargo1"; getInPos = "pos_cargo1"; getInDir = "pos_cargo1_dir"; isDriver = 0; };
+            class Cargo4   { actionSel = "seat_cargo2"; proxyPos = "crewCargo2"; getInPos = "pos_cargo2"; getInDir = "pos_cargo2_dir"; isDriver = 0; };
+            class Cargo5   { actionSel = "seat_cargo3"; proxyPos = "crewCargo3"; getInPos = "pos_cargo3"; getInDir = "pos_cargo3_dir"; isDriver = 0; };
+            class Cargo6   { actionSel = "seat_cargo4"; proxyPos = "crewCargo4"; getInPos = "pos_cargo4"; getInDir = "pos_cargo4_dir"; isDriver = 0; };
+            class Cargo7   { actionSel = "seat_cargo5"; proxyPos = "crewCargo5"; getInPos = "pos_cargo5"; getInDir = "pos_cargo5_dir"; isDriver = 0; };
+            class Cargo8   { actionSel = "seat_cargo6"; proxyPos = "crewCargo6"; getInPos = "pos_cargo6"; getInDir = "pos_cargo6_dir"; isDriver = 0; };
+        };
+        class GUIInventoryAttachmentsProps
+        {
+            class Engine
+            {
+                name = "$STR_attachment_Engine0";
+                description = "";
+                icon = "set:dayz_inventory image:cat_vehicle_engine";
+                attachmentSlots[] = {"CarBattery", "SparkPlug"};
+            };
+            class Body
+            {
+                name = "$STR_LFHH_LIGHT";
+                description = "";
+                icon = "set:dayz_inventory image:cat_vehicle_body";
+                attachmentSlots[] = {"Reflector_1_1", "Reflector_2_1"};
+            };
+            class Doors
+            {
+                name = "$STR_LFHH_DOORS";
+                description = "";
+                icon = "set:dayz_inventory image:cat_vehicle_body";
+                attachmentSlots[] = {"LFHH_Door_1", "LFHH_Door_2", "LFHH_Door_3", "LFHH_Door_4"};
+            };
+            class Guns
+            {
+                name = "$STR_LFHH_GUNS";
+                description = "";
+                icon = "set:dayz_inventory image:bullets";
+                attachmentSlots[] = {"LFHH_FeedL", "LFHH_FeedR"};
+            };
+            class Barrels
+            {
+                name = "$STR_attachment_containers0";
+                description = "";
+                icon = "set:dayz_inventory image:cat_common_cargo";
+                attachmentSlots[] = {"Truck_01_Barrel1", "Truck_01_Barrel2", "Truck_01_Barrel3", "Truck_01_Barrel4", "LFHH_Barrel5", "LFHH_Barrel6"};
+            };
         };
     };
 };

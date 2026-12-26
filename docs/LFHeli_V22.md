@@ -17,8 +17,8 @@ to break its engine just by appearing on a slope. On about two degrees it can st
 It flies with the controls of the core. The nacelles are a picture of the flight and do not change how it handles: they
 start to tilt above 40 km/h and 6 m of height, are fully tilted at 150 km/h, and come back up near the ground.
 
-Copy [`examples/tuning/LFHeli_V22.json`](../examples/tuning/LFHeli_V22.json) to `$profile:LFHeli/` with the server
-stopped.
+The first time, the server writes `$profile:LFHeli/LFHeli_V22.json` with the values of
+[`examples/tuning/LFHeli_V22.json`](../examples/tuning/LFHeli_V22.json). An existing file is never touched.
 
 ## Ramp and seats
 

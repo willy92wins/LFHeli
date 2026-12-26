@@ -1,0 +1,14 @@
+AnimSetInstanceSource {
+ Template "{F0C651DE8E24A5DE}DZ/anims/workspaces/player/player_main/player_main.ast"
+ ParentTemplates {
+  "{0F5E6205A5E823C3}DZ/anims/workspaces/player/player_main/player_main.asi"
+ }
+ Lines {
+  AnimSetInstanceSource_Line "Vehicle.CivilianSedan.PassengerLGetOut" {
+   Resource "LFHeli_HH60G/anims/lfhh_cross_r_getout.anm"
+  }
+  AnimSetInstanceSource_Line "Vehicle.CivilianSedan.PassengerRGetOut" {
+   Resource "LFHeli_HH60G/anims/lfhh_cross_r_getout.anm"
+  }
+ }
+}

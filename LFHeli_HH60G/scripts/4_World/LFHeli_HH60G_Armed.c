@@ -34,13 +34,23 @@ class LFHeli_HH60G_Armed extends LFHeli_Placeholder
     protected float m_LFHH_ParkTime;
     protected bool m_LFHH_ParkValid;
     protected int m_LFHH_ParkCorrections;
+    protected int m_LFHH_HeldSeat;      // gun in the hands of the gunner of this client
+    protected float m_LFHH_HeldAt;
+    protected float m_LFHH_Recoil;
+#ifdef DIAG
+    protected int m_LFHH_Frames;
+    protected int m_LFHH_Strange;
+    protected float m_LFHH_LeftAt;
+#endif
+    protected float m_LFHH_DressAt;
+    protected ref array<PlayerBase> m_LFHH_Dressed;
 
     void LFHeli_HH60G_Armed()
     {
-        RegisterNetSyncVariableInt("m_LFHH_YawL", -360, 360);
-        RegisterNetSyncVariableInt("m_LFHH_PitchL", -300, 120);
-        RegisterNetSyncVariableInt("m_LFHH_YawR", -360, 360);
-        RegisterNetSyncVariableInt("m_LFHH_PitchR", -300, 120);
+        RegisterNetSyncVariableInt("m_LFHH_YawL", -600, 600);
+        RegisterNetSyncVariableInt("m_LFHH_PitchL", -650, 650);
+        RegisterNetSyncVariableInt("m_LFHH_YawR", -600, 600);
+        RegisterNetSyncVariableInt("m_LFHH_PitchR", -650, 650);
         RegisterNetSyncVariableBool("m_LFHH_TailRuined");
         m_LFHH_Pedals = new LFHH_Pedals();
         m_Inputs = m_LFHH_Pedals;
@@ -60,6 +70,52 @@ class LFHeli_HH60G_Armed extends LFHeli_Placeholder
         super.EEHealthLevelChanged(oldLevel, newLevel, zone);
         if (zone == "TailRotor" && GetGame().IsServer() && m_LFHH_Pedals)
             LFHH_SetTailState(newLevel == GameConstants.STATE_RUINED);
+    }
+
+    // The boxes of the guns are part of the airframe. An attachment made in the same tick as its parent
+    // never reaches the clients, and one saved with the helicopter comes back on its own.
+    override void EEInit()
+    {
+        if (GetGame().IsServer())
+            LFHH_WriteFirstProfile();
+        super.EEInit();
+        if (GetGame().IsServer())
+            GetGame().GetCallQueue(CALL_CATEGORY_SYSTEM).CallLater(LFHH_FitBoxes, 1000, false);
+    }
+
+    // The core fills a missing $profile:LFHeli\<class>.json with its old kinematic
+    // defaults. Write the profile this airframe flies with before the core looks for
+    // the file. An existing file is never touched.
+    protected void LFHH_WriteFirstProfile()
+    {
+        string path = LFHeliTuningData.PROFILE_DIR + "\\" + GetType() + ".json";
+        if (FileExist(path))
+            return;
+        if (!FileExist(LFHeliTuningData.PROFILE_DIR))
+            MakeDirectory(LFHeliTuningData.PROFILE_DIR);
+        LFHeliTuningData data = new LFHeliTuningData();
+        data.VerticalForceMode = 1;
+        data.AttitudeForceMode = 1;
+        data.CyclicRateMaxDegS = 28.0;
+        data.TauAngularAttackS = 0.75;
+        data.TauAngularReleaseS = 0.6;
+        data.YawRateMaxDegS = 20.0;
+        data.TouchdownAglM = 0.06;
+        string err;
+        if (!JsonFileLoader<LFHeliTuningData>.SaveFile(path, data, err))
+            Print("[LFHH] flight profile not written: " + err);
+    }
+
+    protected void LFHH_FitBoxes()
+    {
+        if (IsRuined() || !GetInventory())
+            return;
+        for (int seat = 2; seat <= 3; seat++)
+        {
+            string slot = LFHH_Feed.SlotOf(seat);
+            if (!FindAttachmentBySlotName(slot))
+                GetInventory().CreateAttachmentEx(LFHH_Feed.BOX, InventorySlots.GetSlotIdFromString(slot));
+        }
     }
 
     override void AfterStoreLoad()
@@ -93,15 +149,83 @@ class LFHeli_HH60G_Armed extends LFHeli_Placeholder
         return false;
     }
 
+    // CarScript turns the impulse of a contact into damage with a coefficient sized for a car. This
+    // airframe weighs 6020 kg and rests on a solid hull, so the least damage that counts came at
+    // 0.43 m/s, slower than a soft landing. Scaled by mass it comes at 2.4 m/s. The crew keeps the
+    // coefficient of CarScript, which is already divided by the mass.
+    override protected float GetContactDamageCoef()
+    {
+        return 0.0105;
+    }
+
+    // 0 pilot, 1 copilot, 2 and 3 gunners, 4 to 9 the seats that face out, the left ones even, and 10
+    // to 12 the rear row from left to right.
     override int GetSeatDoorIndex(int posIdx)
     {
-        if (posIdx < 0 || posIdx >= 10)
+        if (posIdx < 0 || posIdx >= CrewSize())
             return 0;
         if (posIdx < 2)
             return posIdx + 1;
-        if (posIdx % 2 == 0)
+        if (posIdx == 11)
+            return 3;
+        if (posIdx % 2 == 0 && posIdx != 12)
             return 3;
         return 4;
+    }
+
+    bool LFHH_Passable(int door)
+    {
+        return !IsDoorMounted(door) || IsDoorOpen(door);
+    }
+
+    override int GetSeatAnimationType(int posIdx)
+    {
+        if (posIdx == 12)
+            return DayZPlayerConstants.VEHICLESEAT_PASSENGER_R;
+        if (posIdx >= 10)
+            return DayZPlayerConstants.VEHICLESEAT_PASSENGER_L;
+        return super.GetSeatAnimationType(posIdx);
+    }
+
+    override string GetDoorConditionPointFromSelection(string selection)
+    {
+        string key = selection;
+        key.ToLower();
+        if (key == "seat_cargo7" || key == "seat_cargo8" || key == "seat_cargo9")
+            return "lfheli_con_" + key.Substring(5, 6);
+        return super.GetDoorConditionPointFromSelection(selection);
+    }
+
+    // The cabin is reached along the whole doorway of a side, not from a single point: the seats that
+    // face out and the guns from their own side, the rear row from either. Sills in metres, right x
+    // and nose z positive. A gunner is also reached from ahead of the gun, where the muzzle leaves room.
+    override bool CanReachSeatFromDoors(string pSeatSelection, vector pFromPos, float pDistance = 1.0)
+    {
+        string key = pSeatSelection;
+        key.ToLower();
+        if (key == "seat_gunnerl")
+            return LFHH_NearSill(pFromPos, -1.6, 0.55, 2.60, pDistance);
+        if (key == "seat_gunnerr")
+            return LFHH_NearSill(pFromPos, 1.6, 0.55, 2.60, pDistance);
+        if (key.IndexOf("seat_cargo") != 0 || key.Length() != 11)
+            return super.CanReachSeatFromDoors(pSeatSelection, pFromPos, pDistance);
+        int number = key.Substring(10, 1).ToInt();
+        bool fromLeft = LFHH_NearSill(pFromPos, -1.55, -0.85, 1.00, pDistance);
+        bool fromRight = LFHH_NearSill(pFromPos, 1.55, -0.85, 1.00, pDistance);
+        if (number >= 7)
+            return (fromLeft && LFHH_Passable(3)) || (fromRight && LFHH_Passable(4));
+        if (number % 2 == 0)
+            return fromRight;
+        return fromLeft;
+    }
+
+    protected bool LFHH_NearSill(vector from, float side, float aft, float fore, float range)
+    {
+        vector inner = WorldToModel(from);
+        vector sill = ModelToWorld(Vector(side, inner[1], Math.Clamp(inner[2], aft, fore)));
+        sill[1] = 0;
+        from[1] = 0;
+        return vector.Distance(from, sill) <= range;
     }
 
     override bool IsDoorMounted(int idx)
@@ -130,6 +254,8 @@ class LFHeli_HH60G_Armed extends LFHeli_Placeholder
     {
         if (!attachment || !super.CanReleaseAttachment(attachment))
             return false;
+        if (LFHH_FeedBox.Cast(attachment))
+            return false;
         if (!CarDoor.Cast(attachment))
             return true;
         if (LFHeliEngineOnReplicated() || IsFlightActiveState() || GetVelocity(this).Length() > 0.15)
@@ -153,7 +279,11 @@ class LFHeli_HH60G_Armed extends LFHeli_Placeholder
     override bool CrewCanGetThrough(int posIdx)
     {
         int door = GetSeatDoorIndex(posIdx);
-        return door > 0 && (!IsDoorMounted(door) || IsDoorOpen(door));
+        if (door == 0)
+            return false;
+        if (posIdx >= 10)
+            return LFHH_Passable(3) || LFHH_Passable(4);
+        return LFHH_Passable(door);
     }
 
     // Server-side integration point for server-specific area or friendly-fire rules.
@@ -162,9 +292,11 @@ class LFHeli_HH60G_Armed extends LFHeli_Placeholder
         return GetGame().IsDedicatedServer() && gunner && target && !IsRuined() && LFHH_Mount.SeatOf(this, gunner) > 0 && gunner.IsAlive() && !gunner.IsUnconscious();
     }
 
+    // The angles travel in the synchronised variables and every client moves the guns from them. An
+    // animation set here would also reach the client of the gunner, late and over his own.
     void LFHH_SetAim(int seat, int yaw, int pitch)
     {
-        if (!GetGame().IsDedicatedServer() || !LFHH_Mount.InArc(yaw, pitch))
+        if (!GetGame().IsDedicatedServer() || !LFHH_Mount.InArc(seat, yaw, pitch))
             return;
         if (seat == 2)
         {
@@ -172,8 +304,6 @@ class LFHeli_HH60G_Armed extends LFHeli_Placeholder
                 return;
             m_LFHH_YawL = yaw;
             m_LFHH_PitchL = pitch;
-            SetAnimationPhase("ph_yaw_l", 0.5 + yaw / 720.0);
-            SetAnimationPhase("ph_pitch_l", 0.5 + pitch / 600.0);
         }
         else if (seat == 3)
         {
@@ -181,8 +311,6 @@ class LFHeli_HH60G_Armed extends LFHeli_Placeholder
                 return;
             m_LFHH_YawR = yaw;
             m_LFHH_PitchR = pitch;
-            SetAnimationPhase("ph_yaw_r", 0.5 + yaw / 720.0);
-            SetAnimationPhase("ph_pitch_r", 0.5 + pitch / 600.0);
         }
         else
             return;
@@ -198,6 +326,133 @@ class LFHeli_HH60G_Armed extends LFHeli_Placeholder
             next = demand;
         SetAnimationPhase(channel, 0.5 + next / span);
         return next;
+    }
+
+    // The gun of the gunner of this client goes with his mouse. What is set here is drawn on the next
+    // frame, so his view takes the angles of LFHH_GunAngles before the call. grip: 0 to 1 while his hands
+    // reach the gun. Everyone else sees the angles that the server confirms, smoothed in EOnFrame.
+    void LFHH_HoldGun(int seat, float yaw, float pitch, float grip, float dt)
+    {
+#ifdef DIAG
+        string channel = "ph_yaw_l";
+        if (seat == 3)
+            channel = "ph_yaw_r";
+        if (LFHH_IsHeld(seat) && Math.AbsFloat(GetAnimationPhase(channel) - m_LFHH_LeftAt) > 0.0003)
+            m_LFHH_Strange++;
+#endif
+        m_LFHH_HeldSeat = seat;
+        m_LFHH_HeldAt = GetGame().GetTickTime();
+        m_LFHH_Recoil = m_LFHH_Recoil * Math.Clamp(1.0 - dt * 22.0, 0.0, 1.0);
+        if (seat == 2)
+        {
+            m_LFHH_ShownYawL = Math.Lerp(m_LFHH_ShownYawL, yaw * 10.0, grip);
+            m_LFHH_ShownPitchL = Math.Lerp(m_LFHH_ShownPitchL, pitch * 10.0, grip);
+            SetAnimationPhaseNow("ph_yaw_l", 0.5 + m_LFHH_ShownYawL / LFHH_Mount.YAW_SPAN);
+            SetAnimationPhaseNow("ph_pitch_l", 0.5 + (m_LFHH_ShownPitchL + m_LFHH_Recoil) / LFHH_Mount.PITCH_SPAN);
+        }
+        else
+        {
+            m_LFHH_ShownYawR = Math.Lerp(m_LFHH_ShownYawR, yaw * 10.0, grip);
+            m_LFHH_ShownPitchR = Math.Lerp(m_LFHH_ShownPitchR, pitch * 10.0, grip);
+            SetAnimationPhaseNow("ph_yaw_r", 0.5 + m_LFHH_ShownYawR / LFHH_Mount.YAW_SPAN);
+            SetAnimationPhaseNow("ph_pitch_r", 0.5 + (m_LFHH_ShownPitchR + m_LFHH_Recoil) / LFHH_Mount.PITCH_SPAN);
+        }
+#ifdef DIAG
+        m_LFHH_LeftAt = GetAnimationPhase(channel);
+#endif
+    }
+
+#ifdef DIAG
+    // Frames drawn since the last call, and how many times the gun was not where it had been left.
+    string LFHH_TakeCounts()
+    {
+        string counts = " frames=" + m_LFHH_Frames.ToString() + " moved=" + m_LFHH_Strange.ToString();
+        m_LFHH_Frames = 0;
+        m_LFHH_Strange = 0;
+        return counts;
+    }
+#endif
+
+    // Degrees of a gun: on a client as it is on the screen, on the server as it was last confirmed.
+    void LFHH_GunAngles(int seat, out float yaw, out float pitch)
+    {
+        bool server = GetGame().IsDedicatedServer();
+        yaw = m_LFHH_ShownYawL;
+        pitch = m_LFHH_ShownPitchL;
+        if (seat == 3)
+        {
+            yaw = m_LFHH_ShownYawR;
+            pitch = m_LFHH_ShownPitchR;
+        }
+        if (server && seat == 2)
+        {
+            yaw = m_LFHH_YawL;
+            pitch = m_LFHH_PitchL;
+        }
+        else if (server)
+        {
+            yaw = m_LFHH_YawR;
+            pitch = m_LFHH_PitchR;
+        }
+        yaw = yaw * 0.1;
+        pitch = pitch * 0.1;
+    }
+
+    bool LFHH_IsHeld(int seat)
+    {
+        return m_LFHH_HeldSeat == seat && GetGame().GetTickTime() - m_LFHH_HeldAt < 0.25;
+    }
+
+    // Tenths of a degree, only while the gunner of this client holds the gun of that seat.
+    bool LFHH_HeldAim(int seat, inout int yaw, inout int pitch)
+    {
+        if (!LFHH_IsHeld(seat))
+            return false;
+        float turn = m_LFHH_ShownYawL;
+        float tilt = m_LFHH_ShownPitchL;
+        if (seat == 3)
+        {
+            turn = m_LFHH_ShownYawR;
+            tilt = m_LFHH_ShownPitchR;
+        }
+        yaw = Math.Clamp(Math.Round(turn), -10.0 * LFHH_Mount.SIDEWAYS, 10.0 * LFHH_Mount.SIDEWAYS);
+        pitch = Math.Clamp(Math.Round(tilt), 10.0 * LFHH_Mount.LOWEST, 10.0 * LFHH_Mount.HIGHEST);
+        return true;
+    }
+
+    // A shot lifts the gun 0.4 degrees in the hands, for less than a tenth of a second.
+    void LFHH_Kick()
+    {
+        m_LFHH_Recoil = 4.0;
+    }
+
+    // The clients of everyone else do not run the seat of a player, so the helicopter gives each
+    // occupant his pose and takes it back when the seat is left.
+    protected void LFHH_DressCrew(float now)
+    {
+        if (now < m_LFHH_DressAt)
+            return;
+        m_LFHH_DressAt = now + 0.25;
+        if (!m_LFHH_Dressed)
+            m_LFHH_Dressed = new array<PlayerBase>;
+        for (int i = m_LFHH_Dressed.Count() - 1; i >= 0; i--)
+        {
+            PlayerBase gone = m_LFHH_Dressed[i];
+            if (gone && CrewMemberIndex(gone) >= 0)
+                continue;
+            if (gone)
+                gone.LFHH_DropRow();
+            m_LFHH_Dressed.Remove(i);
+        }
+        for (int seat = 0; seat < CrewSize(); seat++)
+        {
+            PlayerBase person = PlayerBase.Cast(CrewMember(seat));
+            if (!person || person == GetGame().GetPlayer())
+                continue;
+            person.LFHH_TakeRow(this, seat);
+            if (m_LFHH_Dressed.Find(person) < 0)
+                m_LFHH_Dressed.Insert(person);
+        }
     }
 
     // A parked client can receive the same underground pose on consecutive
@@ -286,11 +541,21 @@ class LFHeli_HH60G_Armed extends LFHeli_Placeholder
                 m_LFHH_Right.Check(now);
             return;
         }
+#ifdef DIAG
+        m_LFHH_Frames++;
+#endif
+        LFHH_DressCrew(GetGame().GetTickTime());
         float blend = Math.Clamp(timeSlice * 18.0, 0.0, 1.0);
-        m_LFHH_ShownYawL = LFHH_Show("ph_yaw_l", m_LFHH_ShownYawL, m_LFHH_YawL, 720.0, blend);
-        m_LFHH_ShownPitchL = LFHH_Show("ph_pitch_l", m_LFHH_ShownPitchL, m_LFHH_PitchL, 600.0, blend);
-        m_LFHH_ShownYawR = LFHH_Show("ph_yaw_r", m_LFHH_ShownYawR, m_LFHH_YawR, 720.0, blend);
-        m_LFHH_ShownPitchR = LFHH_Show("ph_pitch_r", m_LFHH_ShownPitchR, m_LFHH_PitchR, 600.0, blend);
+        if (!LFHH_IsHeld(2))
+        {
+            m_LFHH_ShownYawL = LFHH_Show("ph_yaw_l", m_LFHH_ShownYawL, m_LFHH_YawL, LFHH_Mount.YAW_SPAN, blend);
+            m_LFHH_ShownPitchL = LFHH_Show("ph_pitch_l", m_LFHH_ShownPitchL, m_LFHH_PitchL, LFHH_Mount.PITCH_SPAN, blend);
+        }
+        if (!LFHH_IsHeld(3))
+        {
+            m_LFHH_ShownYawR = LFHH_Show("ph_yaw_r", m_LFHH_ShownYawR, m_LFHH_YawR, LFHH_Mount.YAW_SPAN, blend);
+            m_LFHH_ShownPitchR = LFHH_Show("ph_pitch_r", m_LFHH_ShownPitchR, m_LFHH_PitchR, LFHH_Mount.PITCH_SPAN, blend);
+        }
     }
 
     LFHH_Client LFHH_Link(int seat)
@@ -390,6 +655,16 @@ class LFHeli_HH60G_Armed extends LFHeli_Placeholder
 #ifdef SERVER
         GetGame().GetCallQueue(CALL_CATEGORY_SYSTEM).Remove(LFHH_AfterBlend);
 #endif
+        GetGame().GetCallQueue(CALL_CATEGORY_SYSTEM).Remove(LFHH_FitBoxes);
+        if (m_LFHH_Dressed)
+        {
+            foreach (PlayerBase dressed : m_LFHH_Dressed)
+            {
+                if (dressed)
+                    dressed.LFHH_DropRow();
+            }
+            m_LFHH_Dressed.Clear();
+        }
         if (m_LFHH_Effects)
             m_LFHH_Effects.Clear();
         m_LFHH_Effects = null;

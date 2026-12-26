@@ -1,5 +1,35 @@
 class LFHeli_V22 extends LFHeli_Placeholder
 {
+    override void EEInit()
+    {
+        if (GetGame().IsServer())
+            V22WriteFirstProfile();
+        super.EEInit();
+    }
+
+    // The core fills a missing $profile:LFHeli\<class>.json with its old kinematic
+    // defaults. Write the profile this airframe flies with before the core looks for
+    // the file. An existing file is never touched.
+    protected void V22WriteFirstProfile()
+    {
+        string path = LFHeliTuningData.PROFILE_DIR + "\\" + GetType() + ".json";
+        if (FileExist(path))
+            return;
+        if (!FileExist(LFHeliTuningData.PROFILE_DIR))
+            MakeDirectory(LFHeliTuningData.PROFILE_DIR);
+        LFHeliTuningData data = new LFHeliTuningData();
+        data.VerticalForceMode = 1;
+        data.AttitudeForceMode = 1;
+        data.CyclicRateMaxDegS = 22.0;
+        data.TauAngularAttackS = 0.95;
+        data.TauAngularReleaseS = 0.75;
+        data.YawRateMaxDegS = 16.0;
+        data.TouchdownAglM = 0.06;
+        string err;
+        if (!JsonFileLoader<LFHeliTuningData>.SaveFile(path, data, err))
+            Print("[LFHELI-V22] flight profile not written: " + err);
+    }
+
     // The inherited orbit is sized and centred for the OH-1.
     override float GetTransportCameraDistance()
     {
