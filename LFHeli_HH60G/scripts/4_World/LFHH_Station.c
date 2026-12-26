@@ -12,7 +12,6 @@ class LFHH_Station
     protected float m_NextAction;
     protected float m_NextShot;
     protected float m_NextTrigger;
-    protected float m_NextToggle;
     protected float m_Seen;
     protected float m_LastShot;
     protected float m_CoolUntil;
@@ -51,10 +50,16 @@ class LFHH_Station
         m_Armed = false;
         m_Held = false;
         m_MustLift = false;
+    }
+
+    // The gun stays where the gunner points it, also with a menu open, until the seat is empty.
+    protected void Rest()
+    {
+        if ((!m_Yaw && !m_Pitch) || !m_Air || m_Air.CrewMember(m_Seat))
+            return;
         m_Yaw = 0;
         m_Pitch = 0;
-        if (m_Air)
-            m_Air.LFHH_SetAim(m_Seat, 0, 0);
+        m_Air.LFHH_SetAim(m_Seat, 0, 0);
     }
 
     void Clear()
@@ -69,6 +74,8 @@ class LFHH_Station
     {
         if (m_Epoch && (now > m_Seen + 1.65 || !Valid(m_Operator)))
             Clear();
+        if (!m_Epoch)
+            Rest();
         if (m_Held && now > m_Seen + 0.35)
         {
             m_Held = false;
@@ -78,8 +85,8 @@ class LFHH_Station
 
     protected void Reply(PlayerIdentity receiver, int state)
     {
-        Ammo_308Win pile;
-        int available = LFHH_Feed.Available(m_Air, pile);
+        Ammunition_Base pile;
+        int available = LFHH_Feed.Available(m_Air, m_Seat, pile);
         m_Reply.Reset();
         m_Reply.Write(m_Seat);
         m_Reply.Write(m_Epoch);
@@ -142,7 +149,7 @@ class LFHH_Station
         // A wall between the pintle and muzzle must not let a long barrel fire through it.
         if (First(m_Air.ModelToWorld(pivot), origin))
             return LFHH_Mount.BLOCKED;
-        if (!LFHH_Feed.TakeOne(m_Air))
+        if (!LFHH_Feed.TakeOne(m_Air, m_Seat))
             return LFHH_Mount.EMPTY;
         m_NextShot = now + 0.09;
         if (now - m_LastShot > 0.65)
@@ -155,7 +162,7 @@ class LFHH_Station
             m_MustLift = true;
             m_Held = false;
         }
-        RaycastRVResult hit = First(origin, m_Air.ModelToWorld(tip + axis * 240.0));
+        RaycastRVResult hit = First(origin, m_Air.ModelToWorld(tip + axis * LFHH_Mount.REACH));
         if (Eligible(gunner, hit))
         {
             string zone;
@@ -191,7 +198,7 @@ class LFHH_Station
             return;
         if (!ctx.Read(pitch))
             return;
-        if (op < LFHH_Mount.HELLO || op > LFHH_Mount.SAFE || !LFHH_Mount.InArc(yaw, pitch))
+        if (op < LFHH_Mount.HELLO || op > LFHH_Mount.SAFE || !LFHH_Mount.InArc(m_Seat, yaw, pitch))
             return;
         float now = GetGame().GetTickTime();
         Check(now);
@@ -222,16 +229,11 @@ class LFHH_Station
             m_MustLift = false;
             return;
         }
-        if (op == LFHH_Mount.TOGGLE)
+        // The client repeats it until the answer comes, so it never switches the gun off.
+        if (op == LFHH_Mount.ARM)
         {
-            if (now < m_NextToggle)
-                return;
-            m_NextToggle = now + 0.22;
             m_Seen = now;
-            if (m_Armed)
-                Disarm();
-            else
-                m_Armed = true;
+            m_Armed = true;
             Reply(sender, LFHH_Mount.READY);
             return;
         }

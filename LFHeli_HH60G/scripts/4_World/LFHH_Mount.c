@@ -1,12 +1,13 @@
 // HH-60G door station. All coordinates here are DayZ model space, in metres.
-// The shell carries three unanimated sockets per side and two moving witnesses.
+// Each gun turns, whole, about one point over the sill of its window: the pivot. The shell carries
+// three sockets a side: one below the pivot, the pivot itself and the muzzle of the gun at rest.
 class LFHH_Mount
 {
     static const int INPUT = 0x4C481901;
     static const int STATUS = 0x4C481902;
     static const int SHOT = 0x4C481903;
     static const int HELLO = 0;
-    static const int TOGGLE = 1;
+    static const int ARM = 1;
     static const int TRACK = 2;
     static const int PRESS = 3;
     static const int HOLD = 4;
@@ -19,45 +20,116 @@ class LFHH_Mount
     static const int BLOCKED = 4;
     static const int FAULT = 5;
 
-    static bool InArc(int yaw, int pitch)
+    // Travel in degrees, the same for both guns.
+    static const float SIDEWAYS = 57.0;
+    static const float LOWEST = -60.0;
+    static const float HIGHEST = 28.0;
+
+    // Tenths of a degree from one end to the other of the animations of model.cfg.
+    static const float YAW_SPAN = 1200.0;
+    static const float PITCH_SPAN = 1300.0;
+
+    // Look of the body, in degrees, at the ends of the travel: the frames of lfhh_gunner_look.anm.
+    static const float LOOK_ACROSS = 90.0;
+    static const float LOOK_UP = 85.0;
+
+    static const float REACH = 240.0;       // m, where a round stops counting
+    static const float EYE_ABOVE = 0.215;   // m, line of the sight over the pivot
+    static const float EYE_BEHIND = 0.5435; // m, eye of the gunner behind the pivot
+
+    static string Stem(int seat)
     {
-        return yaw >= -360 && yaw <= 360 && pitch >= -300 && pitch <= 120;
+        if (seat == 2)
+            return "ph_l_";
+        return "ph_r_";
     }
 
-    // Packed angles are tenths of a degree. Left and right have opposite
-    // elevations in model.cfg. The yaw axis carries the entire pitch pivot.
+    // Side of the hull: 1 right, -1 left.
+    static float Side(int seat)
+    {
+        if (seat == 2)
+            return -1;
+        return 1;
+    }
+
+    // Angles in tenths of a degree.
+    static bool InArc(int seat, int yaw, int pitch)
+    {
+        if (Math.AbsInt(yaw) > 10.0 * SIDEWAYS)
+            return false;
+        return pitch >= 10.0 * LOWEST && pitch <= 10.0 * HIGHEST;
+    }
+
+    // Axes of a gun in model space, angles in degrees. With both at zero it points straight out.
+    static void Axes(int seat, float yaw, float pitch, out vector aside, out vector above, out vector ahead)
+    {
+        float side = Side(seat);
+        float c = Math.Cos(yaw * Math.DEG2RAD);
+        float s = Math.Sin(yaw * Math.DEG2RAD);
+        float ce = Math.Cos(pitch * Math.DEG2RAD);
+        float se = Math.Sin(pitch * Math.DEG2RAD);
+        ahead = Vector(side * ce * c, se, -side * ce * s);
+        above = Vector(-side * se * c, ce, side * se * s);
+        aside = Vector(-side * s, 0, -side * c);
+    }
+
+    // Muzzle, direction and pivot of a gun. Packed angles are tenths of a degree.
     static bool Solve(LFHeli_HH60G_Armed air, int seat, int yaw, int pitch, out vector localTip, out vector localDir, out vector localPivot)
     {
-        if (!air || (seat != 2 && seat != 3) || !InArc(yaw, pitch))
+        if (!air || (seat != 2 && seat != 3) || !InArc(seat, yaw, pitch))
             return false;
-        string stem = "ph_l_";
-        float side = -1;
-        if (seat == 3)
-        {
-            stem = "ph_r_";
-            side = 1;
-        }
-        if (!air.MemoryPointExists(stem + "base") || !air.MemoryPointExists(stem + "pivot") || !air.MemoryPointExists(stem + "tip"))
+        string stem = Stem(seat);
+        float side = Side(seat);
+        if (!air.MemoryPointExists(stem + "pivot") || !air.MemoryPointExists(stem + "tip"))
             return false;
-        vector basePos = air.GetMemoryPointPos(stem + "base");
-        vector pivot = air.GetMemoryPointPos(stem + "pivot");
-        vector tip = air.GetMemoryPointPos(stem + "tip");
-        vector offset = tip - pivot;
-        if (side * pivot[0] < 1.6 || side * offset[0] < 0.9 || offset.Length() > 1.2)
+        localPivot = air.GetMemoryPointPos(stem + "pivot");
+        vector offset = air.GetMemoryPointPos(stem + "tip") - localPivot;
+        if (side * localPivot[0] < 1.1 || side * offset[0] < 0.7 || offset.Length() > 1.2)
             return false;
-        float heading = yaw * 0.1 * Math.DEG2RAD;
-        float elevation = pitch * 0.1 * Math.DEG2RAD;
-        float c = Math.Cos(heading);
-        float s = Math.Sin(heading);
-        float ce = Math.Cos(elevation);
-        float se = Math.Sin(elevation);
-        vector around = pivot - basePos;
-        localPivot = basePos + Vector(c * around[0] + s * around[2], around[1], c * around[2] - s * around[0]);
-        float x = ce * offset[0] - side * se * offset[1];
-        float y = side * se * offset[0] + ce * offset[1];
-        localTip = localPivot + Vector(c * x + s * offset[2], y, c * offset[2] - s * x);
-        localDir = Vector(side * ce * c, se, -side * ce * s);
-        return localTip[0] * side > 2.2;
+        vector aside, above;
+        Axes(seat, yaw * 0.1, pitch * 0.1, aside, above, localDir);
+        localTip = localPivot + localDir * (side * offset[0]) + above * offset[1] - aside * (side * offset[2]);
+        return localTip[0] * side > 1.3;
+    }
+
+    // Angles in degrees that point the gun of a seat along a direction of the model.
+    static void Aim(int seat, vector look, out float yaw, out float pitch)
+    {
+        float side = Side(seat);
+        yaw = Math.Clamp(Math.Atan2(-side * look[2], side * look[0]) * Math.RAD2DEG, -SIDEWAYS, SIDEWAYS);
+        pitch = Math.Clamp(Math.Asin(Math.Clamp(look[1], -1.0, 1.0)) * Math.RAD2DEG, LOWEST, HIGHEST);
+    }
+
+    // Look of the body that puts the hands on a gun turned to these angles.
+    static float LookAcross(float yaw)
+    {
+        return LOOK_ACROSS * yaw / SIDEWAYS;
+    }
+
+    static float LookUp(float pitch)
+    {
+        if (pitch < 0)
+            return -LOOK_UP * pitch / LOWEST;
+        return LOOK_UP * pitch / HIGHEST;
+    }
+
+    // Model space of a place that goes with a gun. The place is in metres from the pivot: to the right
+    // of the barrel, over it and ahead along it.
+    static bool Along(LFHeli_HH60G_Armed air, int seat, float yaw, float pitch, vector place, out vector point)
+    {
+        string name = Stem(seat) + "pivot";
+        if (!air || !air.MemoryPointExists(name))
+            return false;
+        vector aside, above, ahead;
+        Axes(seat, yaw, pitch, aside, above, ahead);
+        point = air.GetMemoryPointPos(name) + aside * place[0] + above * place[1] + ahead * place[2];
+        return true;
+    }
+
+    // Eye of the gunner, always at the same place behind the sight.
+    static bool Eye(LFHeli_HH60G_Armed air, int seat, float yaw, float pitch, out vector eye)
+    {
+        return Along(air, seat, yaw, pitch, Vector(0, EYE_ABOVE, -EYE_BEHIND), eye);
     }
 
     static int SeatOf(LFHeli_HH60G_Armed air, PlayerBase person)
@@ -69,55 +141,5 @@ class LFHH_Mount
         if (air.CrewMember(3) == person)
             return 3;
         return -1;
-    }
-}
-
-class LFHH_Feed
-{
-    // Only loose rounds placed directly in the helicopter's cargo are shared.
-    // Magazine state uses ordinary inventory persistence. Protected containers,
-    // a gunner's pockets and boxes inside cargo are never descended into.
-    static int Available(LFHeli_HH60G_Armed air, out Ammo_308Win first)
-    {
-        first = null;
-        if (!air || !air.GetInventory() || air.GetInventory().IsInventoryLocked())
-            return 0;
-        CargoBase cargo = air.GetInventory().GetCargo();
-        if (!cargo)
-            return 0;
-        int count = 0;
-        for (int i = 0; i < cargo.GetItemCount(); i++)
-        {
-            Ammo_308Win pile = Ammo_308Win.Cast(cargo.GetItem(i));
-            if (!pile || pile.IsRuined() || pile.GetHierarchyParent() != air || pile.GetAmmoCount() <= 0)
-                continue;
-            if (pile.GetInventory().IsInventoryLocked() || GameInventory.HasInventoryReservation(pile, null))
-                continue;
-            if (!first)
-                first = pile;
-            count += pile.GetAmmoCount();
-        }
-        return count;
-    }
-
-    static bool TakeOne(LFHeli_HH60G_Armed air)
-    {
-        if (!GetGame().IsDedicatedServer())
-            return false;
-        Ammo_308Win pile;
-        if (Available(air, pile) < 1 || !pile)
-            return false;
-        int before = pile.GetAmmoCount();
-        if (before < 1 || pile.GetHierarchyParent() != air)
-            return false;
-        pile.ServerSetAmmoCount(before - 1);
-        if (pile.GetAmmoCount() != before - 1)
-        {
-            pile.ServerSetAmmoCount(before);
-            return false;
-        }
-        if (before == 1)
-            GetGame().ObjectDelete(pile);
-        return true;
     }
 }

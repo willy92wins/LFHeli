@@ -24,8 +24,16 @@ class LFHH_Client
         m_Confirmed = 0;
         m_LastReply = 0;
         m_Armed = false;
-        m_Rounds = 0;
         m_State = 0;
+    }
+
+    // Until the server answers, what this client sees in the box of the gun.
+    int Rounds()
+    {
+        if (m_Epoch)
+            return m_Rounds;
+        Ammunition_Base pile;
+        return LFHH_Feed.Available(m_Air, m_Seat, pile);
     }
 
     void Command(int op, int yaw = 0, int pitch = 0)
@@ -78,15 +86,29 @@ class LFHH_Client
     }
 }
 
+// What a shot shows on every client: the flash on the muzzle, its light, the report and the place
+// where the round lands. The server only sends which gun fired and where it pointed.
 class LFHH_Effects
 {
+    static const string ROUND = "Bullet_308Win";
+    static const float SPEED = 700.0;       // m/s, of the round where it lands
+    static const float SEEN = 600.0;        // m, further than this only the report is worth its cost
+    static const float LIT = 150.0;         // m, the same for the light of the flash
     protected LFHeli_HH60G_Armed m_Air;
+    protected ref RaycastRVParams m_Line;
+    protected ref array<ref RaycastRVResult> m_Struck = new array<ref RaycastRVResult>;
+    protected ref SurfaceDetectionParameters m_Ground = new SurfaceDetectionParameters;
+    protected ref SurfaceDetectionResult m_Found = new SurfaceDetectionResult;
     protected ref array<ref EffectSound> m_Reports = new array<ref EffectSound>;
     protected ref array<ParticleSource> m_Flashes = new array<ParticleSource>;
 
     void LFHH_Effects(LFHeli_HH60G_Armed air)
     {
         m_Air = air;
+        m_Line = new RaycastRVParams(vector.Zero, vector.Zero, air);
+        m_Line.sorted = true;
+        m_Line.type = ObjIntersectFire;
+        m_Line.flags = CollisionFlags.NEARESTCONTACT;
     }
 
     void Clear()
@@ -111,25 +133,26 @@ class LFHH_Effects
             return;
         if (!ctx.Read(pitch))
             return;
+        // The gunner sees his gun ahead of the server. The flash goes on the muzzle that he sees.
+        if (m_Air.LFHH_HeldAim(seat, yaw, pitch))
+            m_Air.LFHH_Kick();
         vector tip, axis, pivot;
         if (!LFHH_Mount.Solve(m_Air, seat, yaw, pitch, tip, axis, pivot))
             return;
-        ParticleManager pool = ParticleManager.GetInstance();
-        if (pool)
+        vector muzzle = m_Air.ModelToWorld(tip);
+        vector course = m_Air.ModelToWorld(tip + axis) - muzzle;
+        float away = vector.Distance(GetGame().GetCurrentCameraPosition(), muzzle);
+        if (away < SEEN)
         {
-            vector angles = axis.VectorToAngles();
-            angles[1] = -Math.Acos(Math.Clamp(axis[1], -1, 1)) * Math.RAD2DEG;
-            ParticleSource flash = pool.PlayOnObject(ParticleList.GUN_SOLO_MUZZLE_FLASH, m_Air, tip, angles);
-            if (flash)
-            {
-                if (m_Flashes.Count() >= 32)
-                    m_Flashes.RemoveOrdered(0);
-                m_Flashes.Insert(flash);
-            }
+            Flash(ParticleList.GUN_AK74, tip, axis);
+            Flash(ParticleList.GUN_SOLO_MUZZLE_FLASH, tip, axis);
+            Land(muzzle, course);
         }
+        if (away < LIT)
+            ScriptedLightBase.CreateLight(MuzzleFlashLight, muzzle + course * 0.2);
         EffectSound report = new EffectSound();
         report.SetSoundSet("LFHH_DoorGun_Set");
-        report.SetPosition(m_Air.ModelToWorld(tip));
+        report.SetPosition(muzzle);
         report.SetSoundAutodestroy(true);
         if (report.SoundPlay())
         {
@@ -140,5 +163,86 @@ class LFHH_Effects
         ScriptCallQueue queue = GetGame().GetCallQueue(CALL_CATEGORY_SYSTEM);
         queue.Remove(Clear);
         queue.CallLater(Clear, 1800, false);
+    }
+
+    // The flashes of the game run along -X of their own axes. These angles lay that axis on the barrel.
+    protected void Flash(int kind, vector tip, vector axis)
+    {
+        ParticleManager pool = ParticleManager.GetInstance();
+        if (!pool)
+            return;
+        vector angles = axis.VectorToAngles();
+        angles[0] = angles[0] + 90.0;
+        angles[1] = 0;
+        angles[2] = Math.Asin(Math.Clamp(axis[1], -1.0, 1.0)) * Math.RAD2DEG;
+        ParticleSource flash = pool.PlayOnObject(kind, m_Air, tip, angles);
+        if (!flash)
+            return;
+        if (m_Flashes.Count() >= 48)
+            m_Flashes.RemoveOrdered(0);
+        m_Flashes.Insert(flash);
+    }
+
+    // The round ends on the first thing along the barrel, as on the server, with the dust, sparks or
+    // blood that the game gives to that material.
+    protected void Land(vector muzzle, vector course)
+    {
+        vector stop = muzzle + course * LFHH_Mount.REACH;
+        m_Line.begPos = muzzle;
+        m_Line.endPos = stop;
+        m_Struck.Clear();
+        RaycastRVResult first;
+        if (DayZPhysics.RaycastRVProxy(m_Line, m_Struck) && m_Struck.Count() > 0)
+            first = m_Struck[0];
+        if (first)
+            stop = first.pos;
+        // Water stops no ray. The splash goes where the line crosses it.
+        float depth = GetGame().GetWaterDepth(stop);
+        if (depth > 0.05 && course[1] < -0.02)
+        {
+            stop = stop + course * (depth / course[1]);
+            Splash(null, -1, "Hit_Water", stop, vector.Up, course, true);
+            return;
+        }
+        if (!first)
+            return;
+        string mark = "";
+        if (first.surface)
+            mark = first.surface.GetImpact();
+        if (mark == "" && !first.obj)
+            mark = GroundMark(stop);
+        if (mark.IndexOf("Hit_") != 0)
+            mark = "Hit_Concrete";
+        Splash(first.obj, first.component, mark, stop, Facing(muzzle, course, first), course, false);
+    }
+
+    protected string GroundMark(vector place)
+    {
+        m_Ground.type = SurfaceDetectionType.Roadway;
+        m_Ground.position = place;
+        m_Ground.syncMode = UseObjectsMode.NoWait;
+        m_Found.surface = null;
+        if (GetGame().GetSurface(m_Ground, m_Found) && m_Found.surface)
+            return m_Found.surface.GetImpact();
+        return "Hit_Dirt";
+    }
+
+    // Which way the thing that was hit faces. The ray that finds the material does not tell.
+    protected vector Facing(vector muzzle, vector course, RaycastRVResult first)
+    {
+        if (!first.obj)
+            return GetGame().SurfaceGetNormal(first.pos[0], first.pos[2]);
+        PhxInteractionLayers solid = PhxInteractionLayers.BUILDING | PhxInteractionLayers.DOOR | PhxInteractionLayers.VEHICLE | PhxInteractionLayers.ROADWAY | PhxInteractionLayers.FENCE | PhxInteractionLayers.ITEM_LARGE;
+        Object body;
+        vector place, facing;
+        float share;
+        if (DayZPhysics.RayCastBullet(muzzle, first.pos + course, solid, m_Air, body, place, facing, share) && vector.DistanceSq(place, first.pos) < 0.25)
+            return facing;
+        return course * -1.0;
+    }
+
+    protected void Splash(Object body, int part, string mark, vector place, vector facing, vector course, bool water)
+    {
+        ImpactMaterials.EvaluateImpactEffect(body, part, mark, place, ImpactTypes.UNKNOWN, facing, vector.Zero, course * SPEED, vector.Zero, false, ROUND, water);
     }
 }

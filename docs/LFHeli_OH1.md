@@ -29,7 +29,9 @@ night and thermal vision, and `Esc` or `Space` closes it.
 
 ## Flight profile
 
-Copy [`examples/tuning/LFHeli_OH1.json`](../examples/tuning/LFHeli_OH1.json) to `$profile:LFHeli/` with the server stopped.
+The first time, the server writes `$profile:LFHeli/LFHeli_OH1.json` with the values of
+[`examples/tuning/LFHeli_OH1.json`](../examples/tuning/LFHeli_OH1.json). An existing file is never touched.
+
 When the roll keys are released the helicopter keeps its bank and goes on turning. The opposite key or `X` levels it.
 
 ## Model and terms

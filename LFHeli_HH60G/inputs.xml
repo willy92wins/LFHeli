@@ -2,16 +2,13 @@
 <modded_inputs>
     <inputs>
         <actions>
-            <input name="UALFHHArm" loc="STR_LFHH_ARM"/>
-            <input name="UALFHHFire" loc="STR_LFHH_FIRE"/>
+            <input name="UALFHHTrigger" loc="STR_LFHH_FIRE"/>
         </actions>
         <sorting name="lfhh60g" loc="STR_LFHH_BIND">
-            <input name="UALFHHArm"/>
-            <input name="UALFHHFire"/>
+            <input name="UALFHHTrigger"/>
         </sorting>
     </inputs>
     <preset>
-        <input name="UALFHHArm"><btn name="kK"/></input>
-        <input name="UALFHHFire"><btn name="kO"/></input>
+        <input name="UALFHHTrigger"><btn name="mBLeft"/></input>
     </preset>
 </modded_inputs>

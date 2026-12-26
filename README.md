@@ -19,7 +19,7 @@ If you want to build a helicopter for DayZ, take `LFHeliCore` as it is and write
 |---|---|---|---|
 | [`LFHeli_OH1`](docs/LFHeli_OH1.md) | `LFHeli_OH1` | 2 | Doors as separate parts and a FLIR sight. |
 | [`LFHeli_MH6`](docs/LFHeli_MH6.md) | `LFHeli_MH6`, `LFHeli_MH6_Transport` | 4 | Fourteen rockets that the pilot fires one by one, each of them a part of its own, and a FLIR ball that turns all the way round. The transport carries no rockets. |
-| [`LFHeli_HH60G`](docs/LFHeli_HH60G.md) | `LFHeli_HH60G_Armed` | 10 | Four detachable doors and two door gunners with an M240 each. Code and configuration only, its models are not included. |
+| [`LFHeli_HH60G`](docs/LFHeli_HH60G.md) | `LFHeli_HH60G_Armed`, `LFHeli_HH60G_Cargo` | 13 or 10 | Four detachable doors, two door gunners with an M240 each and a sight for the copilot. The cargo version has six barrels in the place of three seats. Code and configuration only, its models are not included. |
 | [`LFHeli_V22`](docs/LFHeli_V22.md) | `LFHeli_V22` | 10 | Tilting nacelles, a rear ramp and tie-downs for a quad bike. |
 | [`LFHeli_Scrap`](docs/LFHeli_Scrap.md) | `LFHeli_Scrap` | 1 | Open frame with four removable kits: magnet, crop duster, twin miniguns and flamethrower. |
 | [`LFHeli_Gaviota`](docs/validation/gaviota-b07-candidate.md) | `LFHeli_Gaviota` | 1 | Homemade airframe that runs on a power generator of the game. |
@@ -54,13 +54,14 @@ Every helicopter needs `LFHeliCore` and none needs another one. Load the core fi
   the six helicopters load together there and compile without script errors.
 - Checked in the game: the OH-1 and the V-22 lose no engine health without coolant (eight minutes with the engine
   running, the V-22 on the ground only). Whoever leaves any of the four seats of the MH-6 lands on the ground and walks
-  away. The V-22 appears with its engine whole on flat ground and on a slope of 0.3 degrees.
-- Two known defects without a fix, both on a slope of about two degrees: the V-22 can appear with 17 % less engine health,
-  and the HH-60G with half the health of its chassis.
-- The MH-6 is the only one flown by hand since the flight traits were added. On autopilot, the OH-1 and a test copy of the
-  V-22 with the same flight code took off, flew and landed without damage, within 10 % of the simulation of that code. The
-  numbers of the HH-60G come from the simulation only. The Scrap and the Gaviota declare none of the traits, so they keep
-  the flight they had.
+  away. The V-22 appears with its engine whole on flat ground and on a slope of 0.3 degrees. On a server without flight
+  profiles, the OH-1, the V-22 and both versions of the HH-60G write their own and leave alone any that is already there.
+- One known defect without a complete fix: on a slope of about two degrees, the V-22 can appear with 17 % less engine
+  health and the HH-60G with 11 % less chassis health. It happens when they are created level instead of laid on the
+  ground.
+- The MH-6 has been flown by hand since the flight traits were added. On autopilot, the OH-1, the V-22 and both versions of
+  the HH-60G took off, flew a full circuit and landed without damage, within 10 % of the simulation of their flight code.
+  The Scrap and the Gaviota declare none of the traits, so they keep the flight they had.
 - The pilot side of `LFHeliOwnerSync.c` has been checked in a simulator that runs the code of the mod and has been loaded
   in the game. A clean flight by hand is still pending.
 - The helicopters are working examples, not finished art.
@@ -74,7 +75,7 @@ Every helicopter needs `LFHeliCore` and none needs another one. Load the core fi
 | `LFHeliCore/` | The framework addon: `config.cpp`, `inputs.xml`, `stringtable.csv`, the scripts under `scripts/`, the FLIR thermal data under `data/` and the HUD and FLIR layouts and textures under `gui/`. |
 | `LFHeli_OH1/` | A two-seat helicopter with doors and a FLIR turret: `config.cpp`, a short script, `models/model.cfg`, the models and their textures. The models and textures have their own terms, see below. |
 | `LFHeli_MH6/` | A light helicopter with rocket pods and its transport version: scripts, three models, textures, sounds, particle effects and the get-out clips. |
-| `LFHeli_HH60G/` | A ten-seat helicopter: scripts, user interface, `config.cpp` and `models/model.cfg`. Its models and textures are not included. |
+| `LFHeli_HH60G/` | A helicopter with door guns, in two versions of 13 and 10 seats: scripts, animation clips, `config.cpp` and `models/model.cfg`. Its models and textures are not included. |
 | `LFHeli_V22/` | A tiltrotor with a cargo hold: script, model and textures. |
 | `LFHeli_Scrap/` | A one-seat open helicopter and its four kits: scripts, five models, textures and user interface. |
 | `LFHeli_Gaviota/` | A one-seat homemade helicopter: script, model and textures. |
@@ -146,7 +147,8 @@ complete airframe, with its model.
    the airframe's `attachments[]` array. See `CfgSlots`, `CfgNonAIVehicles` and the `attachments[]` array of class
    `LFHeli_OH1` in `LFHeli_OH1/config.cpp`.
 8. The flight tuning file is `$profile:LFHeli/<classname>.json`, where `<classname>` is your class name. Start from
-   one of the files in `examples/tuning/`. See the Tuning section.
+   one of the files in `examples/tuning/`. See the Tuning section. To ship your values with the airframe, write the file
+   from its script when it is missing, as `OH1WriteFirstProfile()` does in `LFHeli_OH1/scripts/4_World/LFHeli_OH1.c`.
 9. If the model has no radiator, give your class a script that returns `false` from `IsVitalRadiator()`, as
    `LFHeli_OH1/scripts/4_World/LFHeli_OH1.c` does. Otherwise the game damages the engine every second while the coolant is
    below half, and nobody can refill it.
@@ -174,8 +176,8 @@ button in the same preset, except the recover action.
 
 The FLIR sight opens only on a server, not in a single-player session. It reads its own controls: `ESC` or `Space`
 exits, `Q` cycles the vision mode, the mouse or `W`, `A`, `S` and `D` pan the sight, and the wheel or `+` and `-` zoom.
-These are keys of the FLIR session, not part of the flight preset above. The door guns of the HH-60G and the kits of the
-Scrap have their own keys, `K` and `O`, described in their pages.
+These are keys of the FLIR session, not part of the flight preset above. The door guns of the HH-60G fire with the left
+mouse button and the kits of the Scrap use `K` and `O`, as their pages describe.
 
 ## Tuning
 
@@ -185,9 +187,11 @@ the public field names of `LFHeliTuningData` (`LFHeliCore/scripts/3_game/LFHeli/
 is declared with its default.
 
 Those built-in defaults are the first flight model of the framework, which writes the velocity of the body. The airframes
-of this repository are meant to fly with forces (`VerticalForceMode` and `AttitudeForceMode` at `1`): with the server
-stopped, copy the file of the class from `examples/tuning/` to `$profile:LFHeli/`. The MH-6 writes a profile with those
-modes by itself the first time. The Gaviota has no example yet.
+of this repository are meant to fly with forces (`VerticalForceMode` and `AttitudeForceMode` at `1`). The MH-6, the OH-1,
+the V-22 and the HH-60G write a profile with those modes and their own rates the first time that one of them appears, so
+there is nothing to copy. They never touch an existing file: if your server already has one with the defaults, stop the
+server and delete it, or replace it with the one in `examples/tuning/`. The Scrap does not write its own: copy its file
+from there with the server stopped. The Gaviota has no example yet.
 
 A few example fields with their default value:
 
