@@ -38,6 +38,12 @@ class LFHH_Trigger
         if (LFHH_Drill.Fires())
             return true;
 #endif
+#ifdef DAYZ_MCP_HELD_INPUT
+        // A trigger that dayz-mcp holds for a test wins over the key.
+        float held;
+        if (MCPHeldInput.Get(GetGame().GetPlayer(), "UALFHHTrigger", held))
+            return held > 0.5;
+#endif
         Input input = GetGame().GetInput();
         return input.LocalValue("UALFHHTrigger") > 0.5 || input.LocalPress("UALFHHTrigger");
     }

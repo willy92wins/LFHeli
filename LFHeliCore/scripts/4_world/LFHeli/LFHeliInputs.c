@@ -141,7 +141,7 @@ class LFHeliInputs
             s_ClientFire = RegisterClientInput(GetUApi(), INPUT_FIRE);
         if (!player || !player.GetInputInterface())
             return false;
-        return player.GetInputInterface().SyncedValue(INPUT_FIRE) > 0.5;
+        return ReadAction(player, INPUT_FIRE) > 0.5;
     }
 
     protected static UAIDWrapper RegisterClientInput(UAInputAPI api, string action)
@@ -184,11 +184,11 @@ class LFHeliInputs
 
         if (input)
         {
-            m_Collective = ComposeAxis(input, INPUT_COLLECTIVE_UP, INPUT_COLLECTIVE_DOWN);
-            m_CyclicPitch = ComposeAxis(input, INPUT_CYCLIC_FORWARD, INPUT_CYCLIC_BACKWARD);
-            m_CyclicRoll = ComposeAxis(input, INPUT_CYCLIC_RIGHT, INPUT_CYCLIC_LEFT);
-            m_Yaw = ComposeAxis(input, INPUT_YAW_RIGHT, INPUT_YAW_LEFT);
-            m_Recover = Sanitize(input.SyncedValue(INPUT_RECOVER)) > 0.5;
+            m_Collective = ComposeAxis(pilot, INPUT_COLLECTIVE_UP, INPUT_COLLECTIVE_DOWN);
+            m_CyclicPitch = ComposeAxis(pilot, INPUT_CYCLIC_FORWARD, INPUT_CYCLIC_BACKWARD);
+            m_CyclicRoll = ComposeAxis(pilot, INPUT_CYCLIC_RIGHT, INPUT_CYCLIC_LEFT);
+            m_Yaw = ComposeAxis(pilot, INPUT_YAW_RIGHT, INPUT_YAW_LEFT);
+            m_Recover = Sanitize(ReadAction(pilot, INPUT_RECOVER)) > 0.5;
         }
         else
         {
@@ -295,13 +295,25 @@ class LFHeliInputs
         m_Collective = 0;
     }
 
+    // One action of this player. An action that dayz-mcp holds for a test wins over the key;
+    // without that addon loaded this is plain SyncedValue.
+    protected static float ReadAction(Human player, string action)
+    {
+#ifdef DAYZ_MCP_HELD_INPUT
+        float held;
+        if (MCPHeldInput.Get(player, action, held))
+            return held;
+#endif
+        return player.GetInputInterface().SyncedValue(action);
+    }
+
     // Compose an opposing SyncedValue pair into one [-1,1] channel: sanitize
     // each half, subtract, clamp (the channel contract holds by construction
     // even if the engine violated its <0,1> per-action contract), then
     // deadzone-filter the composed value.
-    protected static float ComposeAxis(UAInterface input, string positiveAction, string negativeAction)
+    protected static float ComposeAxis(Human pilot, string positiveAction, string negativeAction)
     {
-        float composed = Sanitize(input.SyncedValue(positiveAction)) - Sanitize(input.SyncedValue(negativeAction));
+        float composed = Sanitize(ReadAction(pilot, positiveAction)) - Sanitize(ReadAction(pilot, negativeAction));
         return ApplyDeadzone(Math.Clamp(composed, -1.0, 1.0));
     }
 
