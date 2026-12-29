@@ -101,14 +101,13 @@ class LFHeli_Scrap extends LFHeli_Placeholder
         return super.CanReceiveAttachment(attachment, slotId);
     }
 
-    // Core calls this on ordinary DIAG spawns. Never alter saved or bare inventory.
-    override void OnDebugSpawn()
-    {
 #ifdef DIAG
-        if (GetGame().IsServer())
-            Print("[LF-SCRAP] diag spawn preserved");
-#endif
+    // LFHeli_Base calls this after every spawn, loaded vehicles included. Keep the saved cargo,
+    // fittings and fuel; a debug menu calls OnDebugSpawn and gets the airframe ready to fly.
+    override protected void LFHeliAutoCondition()
+    {
     }
+#endif
 
     // The torque controller divides the requested angle change by dt.
     // Near lift-off a hard zero therefore asks for the entire tilt in one

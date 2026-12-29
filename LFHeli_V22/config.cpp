@@ -54,6 +54,25 @@ class CfgVehicles
         hiddenSelectionsMaterials[] = {"LFHeli_V22\data\airframe.rvmat"};
         frontReflectorMatOff = "LFHeli_V22\data\airframe.rvmat";
         frontReflectorMatOn = "LFHeli_V22\data\airframe.rvmat";
+        // Only this airframe's own slots. Without it the panel is the Niva's, with its hood, doors
+        // and wheels. CarRadiator stays in attachments[] for airframes saved with one.
+        class GUIInventoryAttachmentsProps
+        {
+            class Engine
+            {
+                name = "$STR_attachment_Engine0";
+                description = "";
+                icon = "set:dayz_inventory image:cat_vehicle_engine";
+                attachmentSlots[] = {"CarBattery", "SparkPlug"};
+            };
+            class Body
+            {
+                name = "$STR_attachment_Body0";
+                description = "";
+                icon = "set:dayz_inventory image:cat_vehicle_body";
+                attachmentSlots[] = {"Reflector_1_1", "Reflector_2_1"};
+            };
+        };
         class Crew: Crew
         {
             class Driver

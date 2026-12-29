@@ -133,12 +133,10 @@ class LFHeli_HH60G_Armed extends LFHeli_Placeholder
     }
 
 #ifdef DIAG
-    // LFHeli_Base schedules OnDebugSpawn even for a loaded vehicle. Keep its saved
-    // cargo, fittings and fuel. Test fixtures can still supply each item normally.
-    override void OnDebugSpawn()
+    // LFHeli_Base calls this after every spawn, loaded vehicles included. Keep the saved cargo,
+    // fittings and fuel; a debug menu calls OnDebugSpawn and gets the airframe ready to fly.
+    override protected void LFHeliAutoCondition()
     {
-        if (GetGame().IsServer())
-            Print("[LFHH] diag spawn preserved");
     }
 #endif
 

@@ -22,7 +22,7 @@ Fit a serviceable `SparkPlug` in a switched-off, disconnected `PowerGenerator`, 
 `LFGaviotaDrive`, then install a charged `CarBattery`. Fuel the airframe at its own filler.
 Use one pilot. The generator's internal tank does not supply the helicopter.
 
-In DayZDiag the core schedules `OnDebugSpawn` 700 ms after spawn. This addon leaves the inventory
+In DayZDiag the core schedules `LFHeliAutoCondition` 700 ms after spawn. This addon leaves the inventory
 and fluids alone by default. Wait for that callback and record the actual initial state before fitting
 parts. For a separate pre-equipped diagnostic run only, set `-lfheliGaviotaAutoEquip=1` on the
 server. Keep it off for manual assembly and persistence checks. The option only affects Gaviota.
