@@ -209,6 +209,7 @@ modded class MissionGameplay
                 hudParent = hudParent.GetParent();
             LFHeliHUD.Init(hudParent);
             LFHeliFLIROverlay.Init(hudParent);
+            LFHeliControls.Init(hudParent);
             GetGame().GetPostUpdateQueue(CALL_CATEGORY_GUI).Remove(LFHeliHudPostUpdate);
             GetGame().GetPostUpdateQueue(CALL_CATEGORY_GUI).Insert(LFHeliHudPostUpdate);
         }
@@ -275,6 +276,15 @@ modded class MissionGameplay
         else
             LFHeliTrigger.Rest(timeslice);
 
+        LFHeliControls controls = LFHeliControls.Get();
+        if (controls)
+        {
+            if (atControls && LFHeliControlsFree())
+                controls.Tick(heli, timeslice);
+            else
+                controls.Tick(null, timeslice);
+        }
+
         LFHeliHUD heliHud = LFHeliHUD.Get();
         if (!heliHud || !heliHud.IsBuilt())
             return;
@@ -294,6 +304,23 @@ modded class MissionGameplay
         if (IsPaused() || !GetGame().GetInput().HasGameFocus())
             return false;
         if (GetGame().GetUIManager().GetMenu() || GetGame().GetUIManager().IsDialogVisible())
+            return false;
+        return !LFHeliFLIRClientSession.LFHeliFLIRViewHud(mode, zoom, yaw, pitch);
+    }
+
+    // The list of controls comes and goes with the action prompts of the game, and with the
+    // view from the seat.
+    protected bool LFHeliControlsFree()
+    {
+        int mode;
+        int zoom;
+        float yaw;
+        float pitch;
+        IngameHud hud = IngameHud.Cast(GetHud());
+
+        if (!hud || hud.GetHudVisibility().IsContextFlagActive(IngameHudVisibility.HUD_HIDE_FLAGS))
+            return false;
+        if (GetGame().GetUIManager().GetMenu())
             return false;
         return !LFHeliFLIRClientSession.LFHeliFLIRViewHud(mode, zoom, yaw, pitch);
     }
@@ -325,6 +352,7 @@ modded class MissionGameplay
         GetGame().GetPostUpdateQueue(CALL_CATEGORY_GUI).Remove(LFHeliHudPostUpdate);
         LFHeliHUD.Shutdown();
         LFHeliFLIROverlay.Shutdown();
+        LFHeliControls.Shutdown();
         LFHeliFLIRThermalPaint.ClearAll();
         LFHeliFLIRClientSession.ResetClient();
         super.OnMissionFinish();

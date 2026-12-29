@@ -1,6 +1,6 @@
 # LF Scrap Heli
 
-LFHeli_Scrap is a single-seat airframe for LFHeliCore. Load both addons on the client and the server. An example mod list is `-mod=@LFHeliCore;@LFHeli_Scrap`. Keep one copy of each PBO in the active set. The OH-1 and HH-60G are optional.
+LFHeli_Scrap is a single-seat airframe for LFHeliCore. Load both addons on the client and the server. An example mod list is `-mod=@LFHeliCore;@LFHeli_Scrap`. Keep one copy of each PBO in the active set. The other helicopters are optional. With [`LFHeli_ScrapDuo`](LFHeli_ScrapDuo.md) loaded too, a conversion kit turns a parked Scrap into a two-seater.
 
 ## Vehicle and kits
 
@@ -30,7 +30,7 @@ With the engine off and the helicopter stationary, hold the supply item and look
 | Twin miniguns | 120 loose `Ammo_556x45` rounds | Hold for alternating shots. A burst stops at 12 shots. Allow 2.4 s to cool. The two marks show the axes at 50 m. |
 | Flamethrower | 4,000 ml of gasoline | Hold for a short jet with a 6 m limit. Each pulse spends 80 ml. Allow 3 s to cool after 10 pulses. |
 
-The pilot starts in Safe. With the engine running, press **K** to cycle through fitted, intact equipment and back to Safe. Press **O** to use the selected kit in flight. Both actions can be rebound under Scrap Heli. Release before using another mode or starting another burst. Opening a menu or losing focus disarms the controls.
+The pilot starts in Safe. With the engine running, press **K** to cycle through fitted, intact equipment and back to Safe. Press **O** to use the selected kit in flight. Both actions can be rebound under Scrap Heli. Release before using another mode or starting another burst. The kits also work while the auto-hover holds the helicopter. Opening a menu or losing focus disarms the controls.
 
 Both weapons can damage other players, live infected and other vehicles. The first object blocks the shot, even when protected. A hit on an attached door or wheel affects that part. The jet can hit a vehicle only once per pulse across its body, doors and wheels. The firing helicopter and its crew are protected. Other vehicles include empty vehicles and friendly vehicles.
 
@@ -42,16 +42,17 @@ Use a separate test profile and a copy of the world. Keep the previous pair of P
 
 ## Model
 
-The five editable MLOD models live next to `model.cfg`. Keep the prefix `LFHeli_Scrap`. Binarize all five P3Ds with their shared model configuration and ship the material files, PAA maps, config, inputs.xml, stringtable.csv, GUI layout and all three script folders (`3_Game`, `4_World` and `5_Mission`). Include `data/particles/lfk_scrap_jet.ptc` and `data/particles/lfk_scrap_mist.ptc`. `LFK_ParticleList.c` registers these effects at game startup. The emitters reference materials supplied by DayZ. Their visible reach follows the distance the server reports for each pulse. The closest visual level contains 25,430 airframe triangles and 55,988 optional triangles, excluding proxy triangles.
+The five editable MLOD models live next to `model.cfg`. Keep the prefix `LFHeli_Scrap`. Binarize all five P3Ds with their shared model configuration and ship the material files, PAA maps, config, inputs.xml, stringtable.csv, GUI layout and all three script folders (`3_Game`, `4_World` and `5_Mission`). Include `data/particles/lfk_scrap_jet.ptc` and `data/particles/lfk_scrap_mist.ptc`. `LFK_ParticleList.c` registers these effects at game startup. The emitters reference materials supplied by DayZ. Their visible reach follows the distance the server reports for each pulse. The closest visual level contains 27,514 airframe triangles and 55,988 optional triangles, excluding proxy triangles.
 
-The open wheel and the driver animation use the native `steeringwheel` source. The roll command feeds the steering channel. The airframe has no road wheels. The extra material atlas keeps the grips and trim outside the airframe texture override. The accessory proxies, driver and consumables are present in all five visual levels, View Geometry and Fire Geometry.
+The open wheel and the driver animation use the native `steeringwheel` source. The roll command feeds the steering channel. The airframe has no road wheels. The handlebar has its own textures (`data/wheel*`). The polished metal uses the airframe texture with its own material (`data/chrome.rvmat`). Both, and the trim, stay outside the airframe texture override. The accessory proxies, driver and consumables are present in all five visual levels, View Geometry and Fire Geometry.
 
 ## Server flight profile
 
-The [Scrap flight preset](../examples/tuning/LFHeli_Scrap.json) targets Core tuning version 12.
-With the server stopped, back up any existing `$profile:LFHeli/LFHeli_Scrap.json`.
-For a new installation copy the preset to that path on the server. For a customised
-version 12 profile merge the three settings below and preserve the other keys.
+The first time, the server writes `$profile:LFHeli/LFHeli_Scrap.json` with the values of the
+[Scrap flight preset](../examples/tuning/LFHeli_Scrap.json), for Core tuning version 12. An existing
+file is never touched. If your server has one from before, with the first two settings below at 0, the
+Scrap jerks in flight and bounces on the ground: stop the server, back the file up and delete it. In a
+customised version 12 profile, change the three settings and preserve the other keys.
 
 | Field | Preset | Effect |
 | --- | ---: | --- |
@@ -61,11 +62,12 @@ version 12 profile merge the three settings below and preserve the other keys.
 
 Restart the server and verify the class and tuning version in its log. The pilot receives
 the settings from the server. Keep one copy of Core and the Scrap addon on both sides.
-To roll back, stop the server and restore the saved profile. If there was no previous
-file, move this preset out of the profile folder and let Core regenerate its defaults.
+To roll back, stop the server and restore the saved profile.
 Retest on uneven ground before adopting these values on a different airframe.
 
 ## Flight and camera behaviour
+
+The airframe weighs 385 kg, with its centre of mass low and well ahead of the rear wheels. After a landing with the nose up to 35 degrees high it goes back to its three wheels instead of resting on the tail.
 
 With torque enabled, levelling follows a damped rate near lift-off. Above one metre, the pilot predicts the collective from the recorded control input. The server still owns the continuous collective and flight state. At confirmed rest on the ground, the client can end a neutral replay without changing the controls sent to the server.
 

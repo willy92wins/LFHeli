@@ -68,7 +68,11 @@ class LFHeli_Base extends CarScript
     static const float BODY_SCAN_INTERVAL_S = 0.25;
     static const float SLEEP_MAX_SPEED_MPS = 0.5;   // PARKED sleep gate: |v| above this is not settled
     static const float SLEEP_MAX_AGL_M = 0.4;       // PARKED sleep gate: AGL ceiling; also caps hand-tuned TouchdownAglM
-    static const float SLEEP_WARMUP_S = 3.0;        // physics grace after EEInit before the first sleep
+    static const float SLEEP_WARMUP_S = 3.0;        // physics grace before the first sleep, see OnFirstServerStep
+    static const float SUNK_MIN_M = 0.15;           // restored deeper than this under its rest height: raised
+    static const float SUNK_MAX_M = 8.0;            // deeper than this it is not a hull that sank by starts
+    static const float SUNK_CLEARANCE_M = 0.05;     // a raised hull settles from this height
+    static const float STORED_PLACE_MAX_M = 5.0;    // farther than this from the hull, the stored place is not used
     static const float ROTOR_IDLE  = 0.05;      // spin at which a down-spool settles to PARKED
     static const float ROTOR_SPOOL_TAU = 3.0;   // spool / down-spool time constant (s)
 
@@ -126,6 +130,9 @@ class LFHeli_Base extends CarScript
     // Owner takeoff window: the mirrored FSM pair is trusted only this long after the last
     // full-bank restore. Measured rewind spacing around liftoff: p50 0.25 s, max 0.55 s.
     static const float OWNER_MIRROR_FRESH_S = 1.0;
+    static const float ENGINE_ORDER_WAIT_S = 3.0;    // longest wait for the server to show an engine order
+    static const float ENGINE_ORDER_RETRY_S = 0.05;  // an order needs a simulation step to show here
+    static const int ENGINE_ORDER_RETRIES = 6;
     // The contact path must see a SETTLED airframe, not merely a low one. An
     // airframe caught on a small ground feature keeps contact while still
     // travelling vertically, and completes the hold in the air: GroundClamp then
@@ -171,6 +178,9 @@ class LFHeli_Base extends CarScript
     protected float m_BodyScanNextTime;       // server: earliest tick to rerun the player scan
     protected bool  m_BodyScanResult;         // server: cached result of the last player scan
     protected float m_SleepWarmupUntil;
+    protected bool  m_ServerStepSeen;         // server: the physics already ran for this hull
+    protected bool  m_SunkCheckPending;       // server: restored from storage, height not looked at yet
+    protected vector m_StoredPlace;           // server: where the hull was created or restored, see RaiseSunkHull
     protected ref array<Man> m_PlayerScratch;
     protected bool m_SleepStreakActive;
     // The 75 ms correction tau spans three measured 40 Hz proxy updates; 150 ms is a
@@ -196,6 +206,7 @@ class LFHeli_Base extends CarScript
     protected int   m_SpikeRunId;
     protected float m_CollectiveNet;
     protected bool  m_RecoverActiveNet;
+    protected bool  m_HoverLeverAsked;    // authority: the pilot moves the collective on this step
     protected float m_CollectiveSent;      // what the last SyncThrottle publication carried (server)
     protected bool  m_RecoverActiveSent;
 
@@ -387,6 +398,10 @@ class LFHeli_Base extends CarScript
     protected bool m_ForceClampAborted;
     protected float m_ForceClampAbortClearAccumS;
     protected bool m_EngineOnAuthority;   // OwnerState engine snapshot for autoPark (FIX-M5)
+    protected bool m_EngineOrderOn;       // owner: last order given to the engine
+    protected float m_EngineOrderUntil;   // owner: the server has not shown that order yet; 0 = nothing pending
+    protected int m_EngineOrderRetries;   // owner: times that order has been given again
+    protected bool m_EngineOrderRepeating; // owner: the order in hand is a repeat
     protected bool m_D32ModeEntered;
     protected bool m_D33ModeEntered;
     protected bool m_IllegalAttComboLogged;
@@ -464,6 +479,9 @@ class LFHeli_Base extends CarScript
         m_BodyScanNextTime = 0;
         m_BodyScanResult = false;
         m_SleepWarmupUntil = 0;
+        m_ServerStepSeen = false;
+        m_SunkCheckPending = false;
+        m_StoredPlace = vector.Zero;
         m_PlayerScratch = new array<Man>();
         m_SleepStreakActive = false;
         m_SpikeRunning = false;
@@ -652,6 +670,7 @@ class LFHeli_Base extends CarScript
         // not-settled during this window, so the un-settled wake keeps the body
         // ACTIVE through it.
         m_SleepWarmupUntil = GetGame().GetTickTime() + SLEEP_WARMUP_S;
+        m_StoredPlace = GetPosition();
 
         // Cache the cosmetic rotor-swap opt-in on both sides: DriveRotorVisual runs
         // client-side, and reading config once here avoids a per-frame config lookup.
@@ -885,6 +904,7 @@ class LFHeli_Base extends CarScript
         super.AfterStoreLoad();
         if (!GetGame().IsServer())
             return;
+        m_SunkCheckPending = true;
 
         // Doors 1 and 2 also have seated actions, so keep their existing reconciliation.
         // Doors 3 and 4 are world-action only; adopt state only when a model reference makes them reachable.
@@ -1433,6 +1453,12 @@ class LFHeli_Base extends CarScript
         return true;
     }
 
+    // The auto-hover is at work, for the list of controls of the pilot.
+    bool LFHeliHudHover()
+    {
+        return m_RecoverActiveNet && CrewMember(0) && (EngineIsOn() || m_EngineOnSync);
+    }
+
     // ---- weapons ----
     // An airframe with weapons overrides both; the rest of the fleet carries none.
 
@@ -1486,6 +1512,7 @@ class LFHeli_Base extends CarScript
     override void OnEngineStart()
     {
         super.OnEngineStart();
+        NoteEngineOrder(true);
 #ifdef DIAG
         LogEngineEdge("start");
 #endif
@@ -1514,6 +1541,7 @@ class LFHeli_Base extends CarScript
     override void OnEngineStop()
     {
         super.OnEngineStop();
+        NoteEngineOrder(false);
 #ifdef DIAG
         LogEngineEdge("stop");
 #endif
@@ -1861,6 +1889,10 @@ class LFHeli_Base extends CarScript
             FrameProbeEnd();
             return;
         }
+        if (m_SunkCheckPending)
+            RaiseSunkHull();
+        if (!m_ServerStepSeen)
+            OnFirstServerStep();
         RunAuthorityProbe();
 
         if (CrewMember(0) && !m_LoggedWheelCensus)
@@ -1944,6 +1976,8 @@ class LFHeli_Base extends CarScript
         if (CrewMember(0))
             m_AuthSolveFed = m_AuthSolveFed + dt;
         FillSnapshot(dt);                                               // SC-013 single sample
+        // Read before the reset below, which clears it: it ends the auto-hover.
+        m_HoverLeverAsked = Math.AbsFloat(m_Inputs.m_CollectiveRaw) > 0.5;
         if (!CrewMember(0))
         {
             m_Inputs.Reset();
@@ -1968,7 +2002,10 @@ class LFHeli_Base extends CarScript
         float probePitchSmoothed = m_Inputs.m_CyclicPitch;
         float probeRollSmoothed = m_Inputs.m_CyclicRoll;
         ForceSpikeCaptureRecover();
-        StepCollectiveLevel(probeCollectiveRaw, dt);
+        // Recovery flies on the neutral lever that the reset above left. One step of the
+        // released lever on every tick was a constant order to sink.
+        if (m_State != LFHeliState.EMERGENCY_RECOVERY)
+            StepCollectiveLevel(probeCollectiveRaw, dt);
         m_Inputs.ApplyAuthorityScale(m_Snap, m_Tuning);
         // Force body cannot sleep under force modes (FIX-B5): ACTIVE allows sleep.
         if (ForceCommitEnabled() && IsFlightActiveState())
@@ -2413,6 +2450,8 @@ class LFHeli_Base extends CarScript
     // is unknown without it, so neither sleep nor forced wake fires.
     protected bool IsGroundedForSleep()
     {
+        if (GetGame().IsServer() && !m_ServerStepSeen)
+            return false;
         if (GetGame().GetTickTime() < m_SleepWarmupUntil)
             return false;
         if (!m_Tuning)
@@ -2421,6 +2460,41 @@ class LFHeli_Base extends CarScript
             return false;
         float aglLimit = Math.Min(m_Tuning.TouchdownAglM, SLEEP_MAX_AGL_M);
         return m_Snap.ComputeAGL(GetPosition()) < aglLimit;
+    }
+
+    // Server. A start of the server restores the hulls several seconds before the physics runs
+    // (5 to 6 s measured on a loaded one), so the grace of EEInit is over before the first
+    // step. A body put to sleep without a single step is saved at its centre of mass instead of
+    // its origin, and every start moved the hull by that distance: the Gaviota sank 20 cm each
+    // time. Nothing sleeps before the first step, and the grace counts from it.
+    protected void OnFirstServerStep()
+    {
+        m_ServerStepSeen = true;
+        m_SleepWarmupUntil = GetGame().GetTickTime() + SLEEP_WARMUP_S;
+    }
+
+    // Server, before the physics moves a hull that came back from storage: one that sank by
+    // earlier starts goes back to its rest height. Measured against the terrain and not with
+    // ComputeAGL, which counts from the water: a hull on the seabed stays there. The place is
+    // the one of EEInit: from AfterStoreLoad to the first step GetPosition answers with the
+    // centre of mass, and a height taken from it finds sunk a hull that is not, and moves it
+    // aside at every start.
+    protected void RaiseSunkHull()
+    {
+        vector place = m_StoredPlace;
+        float depth;
+
+        m_SunkCheckPending = false;
+        if (!m_Snap || m_State != LFHeliState.PARKED || EngineIsOn() || CrewMember(0))
+            return;
+        if (vector.Distance(place, GetPosition()) > STORED_PLACE_MAX_M)
+            return;
+        depth = GetGame().SurfaceY(place[0], place[2]) + m_Snap.m_AglOriginShiftM - place[1];
+        if (depth < SUNK_MIN_M || depth > SUNK_MAX_M)
+            return;
+        place[1] = place[1] + depth + SUNK_CLEARANCE_M;
+        SetPosition(place);
+        Print("[LFHELI-STORE] raised type=" + GetType() + " by=" + depth.ToString() + " to=" + place.ToString());
     }
 
     // Client presentation smoothing (the 3.7 pass), DISABLED by CLIENT_SMOOTHING_ENABLED.
@@ -2440,6 +2514,8 @@ class LFHeli_Base extends CarScript
         // PARKED (bug-ledger 2026-07-17; R22-09); PARKED remains sleepable. enphysics.c:64.
         if (GetGame().IsServer())
         {
+            if (m_SunkCheckPending)
+                RaiseSunkHull();
             // Native ownership acquisition can wake a stationary Car body. PARKED has no
             // solver output to settle that body, so keep the engine-off authority asleep.
             if (m_State == LFHeliState.PARKED && !EngineIsOn() && !IsBodyInteractionActive() && IsGroundedForSleep())
@@ -2470,6 +2546,7 @@ class LFHeli_Base extends CarScript
             RunGroundAuthHeartbeat(timeSlice);
             return;   // server owns no client-presentation work below
         }
+        RepeatLostEngineOrder();
 
 #ifdef DIAG
         if (m_FlightProbeEnabled && m_HasCrewSeatCount && !GetGame().IsDedicatedServer())
@@ -2840,11 +2917,18 @@ class LFHeli_Base extends CarScript
     // re-arm a stick sample after the pilot has left.
     protected override event bool ReplayMove(PawnMove pMove)
     {
+        LFHeliMove move = LFHeliMove.Cast(pMove);
+        // Decided before anything else sees the Move: LFHeliOwnerSync takes the step after a
+        // Move that it was given for a repeated one, and none follows a refused one.
+        if (EndsReplayOnGround(move))
+        {
+            m_Inputs.ReadFromMove(move);
+            return false;
+        }
         bool allowed = super.ReplayMove(pMove);
         if (!allowed)
             return false;
         m_PawnReplayed = m_PawnReplayed + 1;
-        LFHeliMove move = LFHeliMove.Cast(pMove);
         if (move)
         {
             if (ForceCommitEnabled() && CrewMember(0))
@@ -2855,6 +2939,89 @@ class LFHeli_Base extends CarScript
                 Print("[LFHELI-PAWN] ev=replay side=" + PawnSideTag() + " id=" + move.GetMoveId().ToString());
         }
         return true;
+    }
+
+    // Owner. Repeating Moves on the ground integrates gravity again without the contact: in
+    // the picture of the pilot the hull falls through the runway and the next correction puts
+    // it back, about four times a second (up to 64 cm at the take-off of the HH-60G). The local
+    // replay ends while nothing flies the helicopter; new Moves are still sampled and sent.
+    protected bool EndsReplayOnGround(LFHeliMove move)
+    {
+        // Rotor below working speed: nothing flies the helicopter, whatever the pilot holds.
+        bool idle = m_State == LFHeliState.PARKED || m_State == LFHeliState.SPOOLING;
+        bool atRest = m_State == LFHeliState.GROUND_READY && !m_FlightAirborne;
+        bool landing = m_State == LFHeliState.FLIGHT && m_FlightAirborne;
+        float now;
+
+        if ((!idle && !atRest && !landing) || m_LiftoffTicks != 0)
+            return false;
+        if (GetGame().IsServer() || !IsOwner() || !CrewMember(0) || !m_Tuning || !m_Snap || !m_Inputs || !ForceCommitEnabled())
+            return false;
+        if (!move)
+            return false;
+        // Held down, the lever lifts nothing off the ground, and most landings end with it down.
+        if (!idle && (move.m_CollectiveRaw > 0 || move.m_RecoverRaw || move.m_CyclicPitchRaw != 0 || move.m_CyclicRollRaw != 0 || move.m_YawRaw != 0))
+            return false;
+        now = GetGame().GetTickTime();
+        if (landing && (now - m_LastContactTime > TOUCHDOWN_CONTACT_FRESH_S || IsForceSpikeWindowCli()))
+            return false;
+        if (now - m_MirrorRestoreTime > OWNER_MIRROR_FRESH_S)
+            return false;
+        if (landing)
+            return IsGroundedForSleep();
+        // The server already says that it is not airborne. The height over the terrain cannot
+        // tell that on a roof, a slab or a slope; a hull that falls is told by its speed.
+        return GetVelocity(this).Length() <= SLEEP_MAX_SPEED_MPS;
+    }
+
+    // Owner. An order to the engine travels once, inside a single Move. A Move can be lost on
+    // its way, mostly in the first minutes in the seat, and the order goes with it.
+    protected void NoteEngineOrder(bool on)
+    {
+        if (GetGame().IsServer() || !IsOwner())
+            return;
+        m_EngineOrderOn = on;
+        m_EngineOrderUntil = GetGame().GetTickTime() + ENGINE_ORDER_WAIT_S;
+        m_EngineOrderRetries = 0;
+    }
+
+    protected bool IsEngineOrderPending()
+    {
+        return m_EngineOrderUntil > 0 && GetGame().GetTickTime() < m_EngineOrderUntil;
+    }
+
+    // Owner, once per frame. When the server has not carried out the order, its next state
+    // puts the engine back as it was: right after a start it went off by itself, and after a
+    // stop it stayed on. The order is given again as soon as that shows here.
+    protected void RepeatLostEngineOrder()
+    {
+        int retries;
+
+        if (!IsEngineOrderPending() || EngineIsOn() == m_EngineOrderOn || m_EngineOrderRetries >= ENGINE_ORDER_RETRIES)
+            return;
+        if (m_EngineOrderUntil - GetGame().GetTickTime() > ENGINE_ORDER_WAIT_S - ENGINE_ORDER_RETRY_S)
+            return;
+        if (!IsOwner() || !CrewMember(0) || m_State == LFHeliState.CRASHED)
+            return;
+        // Never cut the engine of a helicopter that has left the ground meanwhile.
+        if (!m_EngineOrderOn && IsFlightActiveState())
+            return;
+        retries = m_EngineOrderRetries + 1;
+        m_EngineOrderRepeating = true;
+        if (m_EngineOrderOn)
+            EngineStart();
+        else
+            EngineStop();
+        m_EngineOrderRepeating = false;
+        m_EngineOrderRetries = retries;   // the order given again has just cleared it
+    }
+
+    // The pilot has already heard the first order.
+    override void HandleEngineSound(CarEngineSoundState state)
+    {
+        if (m_EngineOrderRepeating)
+            return;
+        super.HandleEngineSound(state);
     }
 
     // Authority: snapshot the 21 predictive fields into the owner-bound state.
@@ -3204,6 +3371,8 @@ class LFHeli_Base extends CarScript
             m_Targets.m_RollRate = state.m_RollRatePred;
             m_Targets.m_YawRate = state.m_YawRatePred;
             m_EngineOnAuthority = state.m_EngineOnPred;
+            if (m_EngineOnAuthority == m_EngineOrderOn)
+                m_EngineOrderUntil = 0;
             m_FlightAirborne = state.m_FlightAirbornePred;
             m_LiftoffTicks = state.m_LiftoffTicksPred;
             m_TouchdownTicks = state.m_TouchdownTicksPred;
@@ -4035,6 +4204,9 @@ class LFHeli_Base extends CarScript
         // FIX-B5: ALWAYS_ACTIVE under force so the body cannot sleep mid-hover.
         dBodyActive(this, ActiveState.ALWAYS_ACTIVE);
 
+        if (OwnerPredictHover(engAuth, pitchActive, rollActive))
+            return;
+
         if (recoveryLike)
         {
             autoPark = !CrewMember(0) || !engAuth;
@@ -4062,14 +4234,51 @@ class LFHeli_Base extends CarScript
         if (!LFHeliStabilizer.Apply(m_Snap, m_Inputs, m_Tuning, dt, m_Targets, true, vector.Zero))
             return;
         if (!m_FlightAirborne && m_Snap.m_AGL <= m_Tuning.LiftoffAglM)
-        {
-            vector loAtt = m_Targets.m_Orient;
-            m_Targets.m_Orient = Vector(loAtt[0], 0, 0);
-        }
+            LevelBeforeLiftoff(dt);
         m_ForceSolvesSinceLog = m_ForceSolvesSinceLog + 1;
         m_GndownForceTicks = m_GndownForceTicks + 1;
         CommitFlightPhysics(true, dt, false);
         MaybeLogForceSolveRate(dt);
+    }
+
+    // Both peers, until lift-off: the target is a level hull. The torque controller divides
+    // the angle by dt, so a hard zero asks for the whole tilt of a slope in one physics step;
+    // with it the skids let go of the slope at a damped rate instead.
+    protected void LevelBeforeLiftoff(float dt)
+    {
+        float remain = 0.0;
+
+        if (m_Tuning.AttitudeForceMode == 1)
+            remain = 1.0 - Math.Clamp(0.25 * m_Tuning.AttitudeDGainPerS * dt, 0.0, 1.0);
+        m_Targets.m_Orient = Vector(m_Targets.m_Orient[0], m_Snap.m_Orient[1] * remain, m_Snap.m_Orient[2] * remain);
+    }
+
+    // Owner: the button starts the auto-hover and the stick ends it on the step that carries
+    // them, as the authority does with the same Move. Left to the next correction, the first
+    // answer of the helicopter came late and with a jump. A correction restores the state that
+    // belongs to its own Move, and the replayed ones come through here again. True on a step
+    // of transition, which only carries the motion on (see ApplyTransitionHold).
+    protected bool OwnerPredictHover(bool engineOn, bool pitchActive, bool rollActive)
+    {
+        if (!engineOn || !CrewMember(0) || !AttitudeForceEnabled())
+            return false;
+        if (m_State == LFHeliState.FLIGHT && m_Inputs.m_Recover)
+        {
+            m_State = LFHeliState.EMERGENCY_RECOVERY;
+            m_CollectiveLevel = COLLECTIVE_LEVEL_NEUTRAL;
+            m_CollectiveLevelF = COLLECTIVE_LEVEL_NEUTRAL;
+        }
+        else if (m_State == LFHeliState.EMERGENCY_RECOVERY && HoverHandsOver(IsRecoveryLevelled(), pitchActive, rollActive, Math.AbsFloat(m_Inputs.m_CollectiveRaw) > 0.5))
+        {
+            m_State = LFHeliState.FLIGHT;
+        }
+        else
+        {
+            return false;
+        }
+        // The engine takes one step of gravity off afterwards.
+        dBodyApplyForce(this, Vector(0, dBodyGetMass(this) * LFHeliFlightModel.GRAVITY, 0));
+        return true;
     }
 
     protected void MaybeLogForceSolveRate(float dt)
@@ -4126,6 +4335,8 @@ class LFHeli_Base extends CarScript
         bool clamped;
         bool alphaClamped;
         bool bodyOk;
+        float tiltDeg;
+        float brakeRate;
 
         if (!ForceCommitEnabled())
         {
@@ -4191,6 +4402,22 @@ class LFHeli_Base extends CarScript
             ax = 0;
             ay = m_Targets.m_LiftMagnitude * up[1] - vel[1] / tauV;
             az = 0;
+        }
+
+        // Auto-hover: with a pilot and the engine on, recovery also takes the speed off and
+        // makes up what the lift is short of the weight, or the height would creep down.
+        if (m_Inputs.m_Recover && !autoPark)
+        {
+            tiltDeg = LFHeliFlightModel.TiltDeg(m_Snap.m_Orient);
+            ay = ay + (LFHeliFlightModel.GRAVITY - m_Targets.m_LiftMagnitude * up[1]) * LFHeliFlightModel.HoverShare(tiltDeg);
+            brakeRate = LFHeliFlightModel.HoverBrakeRate(Math.AbsFloat(vel[1]), tiltDeg, tauV, m_Tuning.RecoverVelTauS);
+            ay = ay - vel[1] * brakeRate;
+            if (attitude)
+            {
+                brakeRate = LFHeliFlightModel.HoverBrakeRate(Math.Sqrt(vel[0] * vel[0] + vel[2] * vel[2]), tiltDeg, tauH, m_Tuning.RecoverVelTauS);
+                ax = ax - vel[0] * brakeRate;
+                az = az - vel[2] * brakeRate;
+            }
         }
 
         // autoPark: chase -RecoverParkDescentMps (RecoverParkDescentMps + RecoverVelTauS).
@@ -4933,10 +5160,7 @@ class LFHeli_Base extends CarScript
                     // is fully manual on the cyclic; AutoHover (when enabled) handles
                     // release braking. Yaw preserved.
                     if (!m_FlightAirborne)
-                    {
-                        vector loAtt = m_Targets.m_Orient;
-                        m_Targets.m_Orient = Vector(loAtt[0], 0, 0);
-                    }
+                        LevelBeforeLiftoff(m_Snap.m_Dt);
                     if (ForceCommitEnabled())
                     {
                         m_ForceSolvesSinceLog = m_ForceSolvesSinceLog + 1;
@@ -4961,10 +5185,10 @@ class LFHeli_Base extends CarScript
             levelled = IsRecoveryLevelled();
             autoPark = !pilot || !EngineIsOn();
 
-            // A crewed, powered heli returns control only after recover is released
-            // and the attitude is level. The forced recover channel is applied below,
-            // after this exit gate, so recovery is never latched unconditionally.
-            if (!autoPark && !m_Inputs.m_Recover && levelled)
+            // A crewed, powered heli stays here after recover is released: it levels,
+            // brakes and holds the spot until the pilot moves the cyclic or the
+            // collective. The forced recover channel is applied below, after this gate.
+            if (!autoPark && HoverHandsOver(levelled, pitchActive, rollActive, m_HoverLeverAsked))
             {
                 SetHeliState(LFHeliState.FLIGHT);
                 ApplyTransitionHold();
@@ -4993,9 +5217,12 @@ class LFHeli_Base extends CarScript
                 MaybeLogAHV2(m_Snap.m_Dt, pitchActive, rollActive);
                 // Enforce-only invariant: autoPark uses the single park-descent filter;
                 // the +climb arrest must never compose with it.
+                // Nor with a level hover, which holds its height.
                 recoverOmegaDegS = ReadAttitudeOmegaDegS();
-                if (LFHeliStabilizer.Apply(m_Snap, m_Inputs, m_Tuning, m_Snap.m_Dt, m_Targets, !autoPark || !levelled, recoverOmegaDegS))
+                if (LFHeliStabilizer.Apply(m_Snap, m_Inputs, m_Tuning, m_Snap.m_Dt, m_Targets, !levelled, recoverOmegaDegS))
                 {
+                    if (!autoPark)
+                        BrakeHoverTargets(m_Snap.m_Dt, levelled);
                     bool shouldActuate = !autoPark || !levelled;
                     if (!shouldActuate)
                         shouldActuate = ApplyRecoveryDescentTarget();
@@ -5025,6 +5252,38 @@ class LFHeli_Base extends CarScript
             }
             break;
         }
+    }
+
+    // End of the auto-hover: the button is up, the airframe is level and the pilot asks for
+    // something with the cyclic or the collective. The pedals turn it on the spot.
+    protected bool HoverHandsOver(bool levelled, bool pitchActive, bool rollActive, bool leverAsked)
+    {
+        if (m_Inputs.m_Recover || !levelled)
+            return false;
+        return pitchActive || rollActive || leverAsked;
+    }
+
+    // Auto-hover where the velocity is written instead of forced: same damping and same weight
+    // as in CommitFlightPhysics. The climb arrest of the stabilizer rules the height until level.
+    protected void BrakeHoverTargets(float dt, bool levelled)
+    {
+        float tiltDeg;
+        float rate;
+        float decay;
+        vector v;
+
+        v = m_Targets.m_Velocity;
+        tiltDeg = LFHeliFlightModel.TiltDeg(m_Snap.m_Orient);
+        rate = LFHeliFlightModel.HoverBrakeRate(Math.Sqrt(v[0] * v[0] + v[2] * v[2]), tiltDeg, LFHeliFlightModel.HorizontalDragTau(v, m_Snap.m_CruiseDrag, m_Tuning.DragTauHorizS), m_Tuning.RecoverVelTauS);
+        decay = Math.Pow(Math.EULER, -rate * dt);
+        v[0] = v[0] * decay;
+        v[2] = v[2] * decay;
+        if (levelled)
+        {
+            rate = LFHeliFlightModel.HoverBrakeRate(Math.AbsFloat(v[1]), tiltDeg, m_Tuning.DragTauVertS, m_Tuning.RecoverVelTauS);
+            v[1] = (v[1] + (LFHeliFlightModel.GRAVITY - m_Targets.m_LiftMagnitude) * dt) * Math.Pow(Math.EULER, -rate * dt);
+        }
+        m_Targets.m_Velocity = v;
     }
 
     // One-shot touchdown clamp: clear carried motion before the native contact

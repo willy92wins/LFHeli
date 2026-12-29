@@ -82,4 +82,5 @@ The first time, the server writes `$profile:LFHeli/LFHeli_HH60G_Armed.json` or `
 with the values of [`examples/tuning/`](../examples/tuning). An existing file is never touched. The two earlier classes do
 not write one and start with the defaults of the core.
 
-When the roll keys are released the helicopter keeps its bank and goes on turning. The opposite key or `X` levels it.
+When the roll keys are released the helicopter keeps its bank and goes on turning. The opposite key levels it. `X`, the
+auto-hover, levels it too, and then brakes and holds it in place.

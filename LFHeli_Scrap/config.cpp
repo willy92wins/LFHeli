@@ -222,6 +222,8 @@ class CfgVehicles
         lfheliHasFlir = 0;
         lfheliCrewSeatCount = 1;
         lfheliRotorBlurSwap = 0;
+        // Pilot and server fly the same step and the corrections are spread out (LFHeliOwnerSync).
+        lfheliOwnerExact = 1;
         fuelCapacity = 18;
         attachments[] = {"CarBattery", "SparkPlug", "LFScrap_MagnetSlot", "LFScrap_CropSlot", "LFScrap_SidesSlot", "LFScrap_FTSlot"};
         hiddenSelections[] = {"airframe"};

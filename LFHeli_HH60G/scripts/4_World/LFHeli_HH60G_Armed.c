@@ -97,8 +97,8 @@ class LFHeli_HH60G_Armed extends LFHeli_Placeholder
         data.VerticalForceMode = 1;
         data.AttitudeForceMode = 1;
         data.CyclicRateMaxDegS = 28.0;
-        data.TauAngularAttackS = 0.75;
-        data.TauAngularReleaseS = 0.6;
+        data.TauAngularAttackS = 0.45;
+        data.TauAngularReleaseS = 0.36;
         data.YawRateMaxDegS = 20.0;
         data.TouchdownAglM = 0.06;
         string err;

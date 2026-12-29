@@ -66,6 +66,9 @@ class CfgVehicles
         lfheliHasFlir = 0;
         lfheliCrewSeatCount = 1;
         lfheliRotorBlurSwap = 0;
+        // The pilot flies the same step as the server, lever included, and the corrections are
+        // spread out (LFHeliOwnerSync).
+        lfheliPredictCollective = 1;
         fuelCapacity = 18;
         attachments[] = {"CarBattery","LFGaviotaDrive"};
         hiddenSelections[] = {"airframe"};

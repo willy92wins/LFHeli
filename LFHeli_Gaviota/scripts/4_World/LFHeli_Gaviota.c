@@ -18,6 +18,91 @@ class LFHeli_Gaviota extends LFHeli_Placeholder
     protected int m_GaviotaSamples;
 #endif
 
+    // The flight profile, written before the Core looks for it.
+    override void EEInit()
+    {
+        if (GetGame() && GetGame().IsServer())
+            GaviotaWriteFirstProfile();
+        super.EEInit();
+    }
+
+    // Forces instead of written velocities, so the pilot's machine predicts the flight, and a
+    // touchdown decided by contact. By default the Core has the forces off and closes the
+    // touchdown at 0.4 m. An existing file is never touched.
+    protected void GaviotaWriteFirstProfile()
+    {
+        string path = LFHeliTuningData.PROFILE_DIR + "\\" + GetType() + ".json";
+        if (FileExist(path))
+            return;
+        if (!FileExist(LFHeliTuningData.PROFILE_DIR))
+            MakeDirectory(LFHeliTuningData.PROFILE_DIR);
+        LFHeliTuningData data = new LFHeliTuningData();
+        data.VerticalForceMode = 1;
+        data.AttitudeForceMode = 1;
+        data.TouchdownAglM = 0.06;
+        string err;
+        if (!JsonFileLoader<LFHeliTuningData>.SaveFile(path, data, err))
+            Print("[GAVIOTA] flight profile not written: " + err);
+    }
+
+    // The Core asks for a level airframe until lift-off, and the torque controller divides the
+    // angle by dt: on a slope that is the whole tilt in one physics step. The skids let go of
+    // it at a damped rate instead, on both peers.
+    override protected bool CommitFlightPhysics(bool ownerSide, float dt, bool autoPark)
+    {
+        if (m_State == LFHeliState.FLIGHT && !autoPark && !m_FlightAirborne && m_Tuning && m_Snap && m_Targets && m_Inputs)
+        {
+            if (m_Tuning.AttitudeForceMode == 1 && m_Snap.m_AGL <= m_Tuning.LiftoffAglM && !m_Inputs.m_Recover && dt >= DT_MIN && dt <= m_Tuning.DtMax)
+            {
+                vector tilt = m_Snap.m_Orient;
+                float remain = 1.0 - Math.Clamp(0.25 * m_Tuning.AttitudeDGainPerS * dt, 0.0, 1.0);
+                m_Targets.m_Orient = Vector(m_Targets.m_Orient[0], tilt[1] * remain, tilt[2] * remain);
+            }
+        }
+        return super.CommitFlightPhysics(ownerSide, dt, autoPark);
+    }
+
+    // Replaying Moves on the ground integrates gravity again without the contact, and the
+    // pilot sees the airframe jump. The local replay ends while nothing flies it; new Moves
+    // are still sampled and sent. Decided before the Core sees the Move: LFHeliOwnerSync takes
+    // the step after a Move that it was given for a repeated one, and none follows a refused one.
+    protected override event bool ReplayMove(PawnMove pMove)
+    {
+        LFHeliMove move = LFHeliMove.Cast(pMove);
+        if (GaviotaEndsReplay(move))
+        {
+            m_Inputs.ReadFromMove(move);
+            return false;
+        }
+        return super.ReplayMove(pMove);
+    }
+
+    protected bool GaviotaEndsReplay(LFHeliMove move)
+    {
+        // Rotor below working speed: nothing flies the helicopter, whatever the pilot holds.
+        bool idle = m_State == LFHeliState.PARKED || m_State == LFHeliState.SPOOLING;
+        bool atRest = m_State == LFHeliState.GROUND_READY && !m_FlightAirborne;
+        bool landing = m_State == LFHeliState.FLIGHT && m_FlightAirborne;
+        if ((!idle && !atRest && !landing) || m_LiftoffTicks != 0)
+            return false;
+        if (GetGame().IsServer() || !IsOwner() || !CrewMember(0) || !m_Tuning || !m_Snap || !m_Inputs || !ForceCommitEnabled())
+            return false;
+        if (!move)
+            return false;
+        if (!idle && (move.m_CollectiveRaw != 0 || move.m_RecoverRaw || move.m_CyclicPitchRaw != 0 || move.m_CyclicRollRaw != 0 || move.m_YawRaw != 0))
+            return false;
+        float now = GetGame().GetTickTime();
+        if (landing && (now - m_LastContactTime > TOUCHDOWN_CONTACT_FRESH_S || IsForceSpikeWindowCli()))
+            return false;
+        if (now - m_MirrorRestoreTime > OWNER_MIRROR_FRESH_S)
+            return false;
+        if (landing)
+            return IsGroundedForSleep();
+        // The server already says that it is not airborne. The height over the terrain cannot
+        // tell that on a roof, a slab or a slope; a hull that falls is told by its speed.
+        return GetVelocity(this).Length() <= SLEEP_MAX_SPEED_MPS;
+    }
+
     static bool IsMountedDrive(Object candidate)
     {
         PowerGenerator drive = PowerGenerator.Cast(candidate);

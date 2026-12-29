@@ -1,0 +1,134 @@
+// Controls of the pilot, right above the action prompts of the game and drawn like them
+// (day_z_hud.layout, ia_interact): same panel, same text, same key. Exact units, so it
+// scales with the height of the screen as they do. LFHeliControls adds the keys.
+PanelWidgetClass LFHeliControlsRoot {
+ name "LFHeliControlsRoot"
+ visible 0
+ ignorepointer 1
+ clipchildren 0
+ color 0.314 0.314 0.314 0.627
+ position 0 0
+ size 320 152
+ hexactpos 1
+ vexactpos 1
+ hexactsize 1
+ vexactsize 1
+ style ActionWidget
+ {
+  TextWidgetClass Label0 {
+   name "Label0"
+   visible 1
+   ignorepointer 1
+   clipchildren 0
+   inheritalpha 0
+   color 1 1 1 1
+   position 126 13
+   size 190 14
+   hexactpos 1
+   vexactpos 1
+   hexactsize 1
+   vexactsize 1
+   style None
+   text "#STR_LFHELI_CTRL_HOVER"
+   font "gui/fonts/sdf_MetronBook72"
+   "shadow size" 3
+   "shadow color" 0 0 0 1
+   "shadow offset" 2 2
+   "italic text" 0
+   "bold text" 0
+   "text valign" center
+  }
+  TextWidgetClass Label1 {
+   name "Label1"
+   visible 1
+   ignorepointer 1
+   clipchildren 0
+   inheritalpha 0
+   color 1 1 1 1
+   position 126 41
+   size 190 14
+   hexactpos 1
+   vexactpos 1
+   hexactsize 1
+   vexactsize 1
+   style None
+   text "#STR_LFHELI_CTRL_LIFT"
+   font "gui/fonts/sdf_MetronBook72"
+   "shadow size" 3
+   "shadow color" 0 0 0 1
+   "shadow offset" 2 2
+   "italic text" 0
+   "bold text" 0
+   "text valign" center
+  }
+  TextWidgetClass Label2 {
+   name "Label2"
+   visible 1
+   ignorepointer 1
+   clipchildren 0
+   inheritalpha 0
+   color 1 1 1 1
+   position 126 69
+   size 190 14
+   hexactpos 1
+   vexactpos 1
+   hexactsize 1
+   vexactsize 1
+   style None
+   text "#STR_LFHELI_CTRL_TILT"
+   font "gui/fonts/sdf_MetronBook72"
+   "shadow size" 3
+   "shadow color" 0 0 0 1
+   "shadow offset" 2 2
+   "italic text" 0
+   "bold text" 0
+   "text valign" center
+  }
+  TextWidgetClass Label3 {
+   name "Label3"
+   visible 1
+   ignorepointer 1
+   clipchildren 0
+   inheritalpha 0
+   color 1 1 1 1
+   position 126 97
+   size 190 14
+   hexactpos 1
+   vexactpos 1
+   hexactsize 1
+   vexactsize 1
+   style None
+   text "#STR_LFHELI_CTRL_TURN"
+   font "gui/fonts/sdf_MetronBook72"
+   "shadow size" 3
+   "shadow color" 0 0 0 1
+   "shadow offset" 2 2
+   "italic text" 0
+   "bold text" 0
+   "text valign" center
+  }
+  TextWidgetClass Label4 {
+   name "Label4"
+   visible 1
+   ignorepointer 1
+   clipchildren 0
+   inheritalpha 0
+   color 1 1 1 1
+   position 126 125
+   size 190 14
+   hexactpos 1
+   vexactpos 1
+   hexactsize 1
+   vexactsize 1
+   style None
+   text "#STR_LFHELI_CTRL_FIRE"
+   font "gui/fonts/sdf_MetronBook72"
+   "shadow size" 3
+   "shadow color" 0 0 0 1
+   "shadow offset" 2 2
+   "italic text" 0
+   "bold text" 0
+   "text valign" center
+  }
+ }
+}
