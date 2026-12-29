@@ -773,7 +773,7 @@ class LFHeli_Base extends CarScript
 #ifdef DIAG
             if (AUTO_CONDITION_ON_SPAWN)
             {
-                GetGame().GetCallQueue(CALL_CATEGORY_SYSTEM).CallLater(OnDebugSpawn, 700, false);
+                GetGame().GetCallQueue(CALL_CATEGORY_SYSTEM).CallLater(LFHeliAutoCondition, 700, false);
                 // Do not pin production airframes in ALWAYS_ACTIVE. Engine/pilot/state
                 // transitions wake the body through EOnFrame/EOnSimulate; allowing the
                 // contact solver to sleep prevents idle ground oscillation.
@@ -1322,31 +1322,55 @@ class LFHeli_Base extends CarScript
         super.CheckVitalItemCallback(isVital, slotId, caller, callbackMethodName, params);
     }
 
-    // Debug/dev conditioning parity with the config parent (offroadhatchback.c:457-477).
-    // The diag debug-spawn flow and the MCP bridge call OnDebugSpawn to make a bare
-    // spawn startable (universal parts, fluids, wheels). The script chain skips
-    // OffroadHatchback, so without this override the EntityAI no-op runs instead and
-    // a bridge-spawned heli can never ignite (IsVitalCarBattery/IsVitalSparkPlug stay
-    // true from the inherited Niva config). Helpers: carscript.c:2500,2530,2561.
+    // What a debug spawn leaves ready to fly: every tank full and one part in each slot this
+    // airframe declares. CarScript.SpawnUniversalParts and SpawnAdditionalItems are for cars: they
+    // create four bulbs, two spark plugs, radiators and tools with CreateInInventory, so whatever
+    // has no slot here ended up loose in the cargo. FillUpCarFluids pours 200 litres, less than
+    // the larger tanks hold.
     override void OnDebugSpawn()
     {
-        if (m_State == LFHeliState.CRASHED)
+        if (!GetGame().IsServer() || m_State == LFHeliState.CRASHED)
             return;
 
-        SpawnUniversalParts();
-        SpawnAdditionalItems();
-        FillUpCarFluids();
+        LFHeliFillTanks();
+        LFHeliFitPart("CarBattery", "CarBattery");
+        LFHeliFitPart("SparkPlug", "SparkPlug");
+        LFHeliFitPart("Reflector_1_1", "HeadlightH7");
+        LFHeliFitPart("Reflector_2_1", "HeadlightH7");
+        if (IsVitalRadiator())
+            LFHeliFitPart("CarRadiator", "CarRadiator");
 
-        // Wheels intentionally NOT created for the dev placeholder: the Niva wheel
-        // suspension re-anchors the kinematic vertical SetVelocity whenever the wheels
-        // touch the ground (realVy re-clamped to ~0 near agl 0), blocking liftoff. The
-        // engine starts without wheels; the real heli model will have skids, not wheels.
-        // No Niva bodywork. The airframe declares only its own slots
-        // (LFHeli_OH1 config.cpp attachments[]), so these four would land in
-        // cargo as loose car parts instead of mounting - which is what the
-        // 2026-07-28 ground cycle showed the player.
-
+        // Wheels intentionally NOT created: the Niva wheel suspension re-anchors the vertical
+        // velocity whenever the wheels touch the ground and blocks liftoff. The engine starts
+        // without them.
     }
+
+    protected void LFHeliFillTanks()
+    {
+        Fill(CarFluid.FUEL, GetFluidCapacity(CarFluid.FUEL));
+        Fill(CarFluid.OIL, GetFluidCapacity(CarFluid.OIL));
+        Fill(CarFluid.BRAKE, GetFluidCapacity(CarFluid.BRAKE));
+        Fill(CarFluid.COOLANT, GetFluidCapacity(CarFluid.COOLANT));
+    }
+
+    // Only into a slot of this airframe that is still empty, never into the cargo.
+    protected void LFHeliFitPart(string slotName, string itemType)
+    {
+        int slotId = InventorySlots.GetSlotIdFromString(slotName);
+        if (slotId == InventorySlots.INVALID || !GetInventory().HasAttachmentSlot(slotId))
+            return;
+        if (!GetInventory().FindAttachment(slotId))
+            GetInventory().CreateAttachmentEx(itemType, slotId);
+    }
+
+#ifdef DIAG
+    // Runs 700 ms after every spawn, loaded vehicles included. An airframe that must keep the
+    // inventory it was saved with overrides this one and leaves OnDebugSpawn to the debug menus.
+    protected void LFHeliAutoCondition()
+    {
+        OnDebugSpawn();
+    }
+#endif
 
     // ---- read-only pilot HUD telemetry ----
 
@@ -1723,8 +1747,8 @@ class LFHeli_Base extends CarScript
         GetGame().GetCallQueue(CALL_CATEGORY_SYSTEM).Remove(LFHeliDumpAnimationSources);
         GetGame().GetCallQueue(CALL_CATEGORY_SYSTEM).Remove(LFHeliDumpTextureState);
         GetGame().GetCallQueue(CALL_CATEGORY_SYSTEM).Remove(TrySpikeStart);
+        GetGame().GetCallQueue(CALL_CATEGORY_SYSTEM).Remove(LFHeliAutoCondition);
 #endif
-        GetGame().GetCallQueue(CALL_CATEGORY_SYSTEM).Remove(OnDebugSpawn);
         GetGame().GetCallQueue(CALL_CATEGORY_SYSTEM).Remove(ProbeExitSnap);
         GetGame().GetCallQueue(CALL_CATEGORY_SYSTEM).Remove(ProbeDoorPhasePostServer);
         GetGame().GetCallQueue(CALL_CATEGORY_SYSTEM).Remove(ProbeDoorPhasePostClient);

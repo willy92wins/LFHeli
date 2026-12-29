@@ -177,17 +177,21 @@ class LFHeli_Gaviota extends LFHeli_Placeholder
             EngineStop();
     }
 
+#ifdef DIAG
+    // LFHeli_Base calls this after every spawn, loaded vehicles included.
+    // Leave manual assembly and restored inventory alone unless requested.
+    override protected void LFHeliAutoCondition()
+    {
+        string autoEquip;
+        if (GetGame().CommandlineGetParam("lfheliGaviotaAutoEquip", autoEquip) && autoEquip == "1")
+            OnDebugSpawn();
+    }
+#endif
+
     override void OnDebugSpawn()
     {
         if (!GetGame().IsServer() || m_State == LFHeliState.CRASHED)
             return;
-#ifdef DIAG
-        // LFHeliCore also calls this for ordinary spawns after 700 ms.
-        // Leave manual assembly and restored inventory alone unless requested.
-        string autoEquip;
-        if (!GetGame().CommandlineGetParam("lfheliGaviotaAutoEquip", autoEquip) || autoEquip != "1")
-            return;
-#endif
         FillUpCarFluids();
         if (!GetBattery())
             GetInventory().CreateAttachment("CarBattery");
