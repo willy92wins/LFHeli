@@ -32,7 +32,8 @@ night and thermal vision, and `Esc` or `Space` closes it.
 The first time, the server writes `$profile:LFHeli/LFHeli_OH1.json` with the values of
 [`examples/tuning/LFHeli_OH1.json`](../examples/tuning/LFHeli_OH1.json). An existing file is never touched.
 
-When the roll keys are released the helicopter keeps its bank and goes on turning. The opposite key or `X` levels it.
+When the roll keys are released the helicopter keeps its bank and goes on turning. The opposite key levels it. `X`, the
+auto-hover, levels it too, and then brakes and holds it in place.
 
 ## Model and terms
 

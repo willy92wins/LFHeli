@@ -27,11 +27,12 @@ notes credit commercial games as the source of the meshes, so they are not ours 
 this airframe, supply your own models with the selections, memory points and proxies that `config.cpp` and `model.cfg`
 expect.
 
-## MH-6, V-22, Scrap and Gaviota
+## MH-6, V-22, both Scraps and Gaviota
 
-The models, textures, sounds and particle effects of `LFHeli_MH6/`, `LFHeli_V22/`, `LFHeli_Scrap/` and `LFHeli_Gaviota/`
-were made for this project and are under the MIT license, except for the files listed under "DayZ game data" below. They
-name materials, textures and proxies of the game by their path; none of those game files is included.
+The models, textures, sounds and particle effects of `LFHeli_MH6/`, `LFHeli_V22/`, `LFHeli_Scrap/`, `LFHeli_ScrapDuo/`
+and `LFHeli_Gaviota/` were made for this project and are under the MIT license, except for the files listed under "DayZ
+game data" below. They name materials, textures and proxies of the game by their path; none of those game files is
+included.
 
 The textures of the Scrap are based in part on surfaces of [Poly Haven](https://polyhaven.com/license), which publishes
 them under CC0: Metal Plate 02, Blue Metal Plate, Rusty Metal 02, Rusty Metal 03 and Rusty Metal 04.
@@ -45,6 +46,8 @@ them under CC0: Metal Plate 02, Blue Metal Plate, Rusty Metal 02, Rusty Metal 03
   character away from the seat is different.
 - The clips `LFHeli_HH60G/anims/*.anm` are made from clips of the vanilla CivilianSedan too. The get-out clips change that
   same track, and the clips of the copilot and the gunners change the pose of the body.
+- The clips `LFHeli_ScrapDuo/anims/*.anm` are made from clips of the vanilla CivilianSedan too. Both get-out clips change
+  that same track, and the third one changes the pose of the second seat.
 
 These derive from DayZ game data by Bohemia Interactive and are only meant to be used with DayZ.
 

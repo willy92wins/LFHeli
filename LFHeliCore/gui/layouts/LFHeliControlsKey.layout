@@ -1,0 +1,119 @@
+// One key of the list of controls. The frame of key_icon covers 38 of its 48 pixels, so the
+// widget is larger than the key that is seen. LFHeliControls sets the size and the text.
+FrameWidgetClass LFHeliControlsKey {
+ name "LFHeliControlsKey"
+ ignorepointer 1
+ clipchildren 0
+ position 0 0
+ size 30 30
+ hexactpos 1
+ vexactpos 1
+ hexactsize 1
+ vexactsize 1
+ {
+  ImageWidgetClass KeyLit {
+   name "KeyLit"
+   visible 0
+   ignorepointer 1
+   inheritalpha 0
+   color 1 1 1 0.9
+   position 0.125 0.125
+   size 0.75 0.75
+   hexactpos 0
+   vexactpos 0
+   hexactsize 0
+   vexactsize 0
+   image0 "LFHeliCore\gui\textures\lfheli_white.paa"
+   mode blend
+   "src alpha" 1
+   stretch 1
+   filter 1
+  }
+  ImageWidgetClass KeyFrame {
+   name "KeyFrame"
+   visible 1
+   ignorepointer 1
+   inheritalpha 0
+   color 1 1 1 1
+   position 0 0
+   size 1 1
+   hexactpos 0
+   vexactpos 0
+   hexactsize 0
+   vexactsize 0
+   image0 "set:dayz_gui image:key_icon"
+   mode blend
+   "src alpha" 1
+   stretch 1
+   filter 1
+  }
+  ImageWidgetClass KeyMouse {
+   name "KeyMouse"
+   visible 0
+   ignorepointer 1
+   inheritalpha 0
+   color 1 1 1 1
+   position 0 0
+   size 1 1
+   hexactpos 0
+   vexactpos 0
+   hexactsize 0
+   vexactsize 0
+   image0 "set:dayz_gui image:right_mouse"
+   mode blend
+   "src alpha" 1
+   stretch 1
+   filter 1
+  }
+  TextWidgetClass KeyLetter {
+   name "KeyLetter"
+   visible 0
+   ignorepointer 1
+   clipchildren 0
+   inheritalpha 0
+   color 1 1 1 1
+   position 0 0
+   size 1 16
+   halign center_ref
+   valign center_ref
+   hexactpos 1
+   vexactpos 1
+   hexactsize 0
+   vexactsize 1
+   style Normal
+   text ""
+   font "gui/fonts/sdf_MetronBook72"
+   "outline size" 1
+   "shadow size" 3
+   "shadow offset" 2 2
+   "bold text" 1
+   "text halign" center
+   "text valign" center
+  }
+  TextWidgetClass KeyName {
+   name "KeyName"
+   visible 0
+   ignorepointer 1
+   clipchildren 0
+   inheritalpha 0
+   color 1 1 1 1
+   position 0 0
+   size 1 13
+   halign center_ref
+   valign center_ref
+   hexactpos 1
+   vexactpos 1
+   hexactsize 0
+   vexactsize 1
+   style Normal
+   text ""
+   font "gui/fonts/sdf_MetronBook72"
+   "outline size" 1
+   "shadow size" 3
+   "shadow offset" 2 2
+   "bold text" 1
+   "text halign" center
+   "text valign" center
+  }
+ }
+}

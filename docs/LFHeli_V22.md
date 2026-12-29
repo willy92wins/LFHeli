@@ -24,9 +24,13 @@ The first time, the server writes `$profile:LFHeli/LFHeli_V22.json` with the val
 
 - The ramp opens from the side of the rear entrance, with the engine off, the aircraft at rest and every seat empty. The
   pilot and the copilot can also work it from their seats.
-- The troop seats need the ramp open to get in or out. The pilot and the copilot reach their seats from the aisle, also
-  with the ramp closed.
+- The troop seats need the ramp open to get in from the ground and to get out. Whoever stands in the hold can take any free
+  seat with the ramp closed.
+- The pilot and the copilot get in from the ground beside their window or from the aisle, also with the ramp closed.
 - People can stand in the hold while it flies.
+- When a script or an admin tool teleports somebody who stands in the running aircraft, the game of that player keeps the
+  character tied to the deck and it falls under the terrain. The addon notices and lets go of it in about a second. Stop the
+  engine before moving people out of it.
 
 ## Carrying a quad
 

@@ -675,9 +675,86 @@ class LFHeli_V22 extends LFHeli_Placeholder
     {
         if (GetGame().IsServer() && (m_V22Chocked || m_V22Settle > 0.0 || IsDoorOpen(1)))
             V22Chocks(timeSlice);
+        if (!GetGame().IsServer())
+            V22FreeLostRider(timeSlice);
         // EntityEvent.FRAME dispatches the inherited handler separately.
         // On the dedicated build a manual parent call ran LFHeli_Base
         // twice per frame. Leave its sleep and rotor update to the engine.
+    }
+
+    // Client of the rider. A teleport out of the running aircraft (an admin tool, a script)
+    // moves the player on the server, but the character stays tied to the deck on the machine
+    // of that player: it falls under the terrain at hundreds of metres per second, against
+    // every correction, until it connects again. Nobody stands on the deck this far from it.
+    protected static const float LOST_RIDER_M = 30.0;
+    protected static const float LOST_RIDER_STEP_S = 0.3;
+    protected static const int LOST_RIDER_STEPS = 12;
+    protected float m_V22LostS;
+    protected int m_V22LostStep;
+    protected bool m_V22LostParented;
+    protected bool m_V22LostFrozen;
+
+    protected void V22FreeLostRider(float dt)
+    {
+        PlayerBase rider = PlayerBase.Cast(GetGame().GetPlayer());
+        vector hull[4];
+        vector body[4];
+        vector place[4];
+        vector here;
+
+        if (!rider)
+            return;
+        if (m_V22LostParented)
+        {
+            m_V22LostParented = false;
+            rider.UnlinkFromLocalSpace();
+            SetVelocity(rider, vector.Zero);
+            return;
+        }
+        if (m_V22LostFrozen)
+        {
+            m_V22LostFrozen = false;
+            rider.DisableSimulation(false);
+            return;
+        }
+        here = rider.GetPosition();
+        if (rider.PhysicsGetLinkedEntity() != this || vector.Distance(here, GetPosition()) < LOST_RIDER_M)
+        {
+            if (m_V22LostStep > 0)
+                Print("[LFHELI-V22] lost rider free after step " + m_V22LostStep.ToString());
+            m_V22LostStep = 0;
+            m_V22LostS = 0.0;
+            return;
+        }
+
+        m_V22LostS = m_V22LostS + dt;
+        if (m_V22LostS < LOST_RIDER_STEP_S || m_V22LostStep >= LOST_RIDER_STEPS)
+            return;
+        m_V22LostS = 0.0;
+        Print("[LFHELI-V22] lost rider, step " + m_V22LostStep.ToString() + " y=" + here[1].ToString());
+        switch (m_V22LostStep % 4)
+        {
+        case 0:
+            rider.UnlinkFromLocalSpace();
+            SetVelocity(rider, vector.Zero);
+            break;
+        case 1:
+            rider.StartCommand_Move();
+            break;
+        case 2:
+            // Through the hierarchy: tied to the aircraft as a child, and released next frame.
+            GetTransform(hull);
+            rider.GetTransform(body);
+            Math3D.MatrixInvMultiply4(hull, body, place);
+            rider.LinkToLocalSpaceOf(this, place);
+            m_V22LostParented = true;
+            break;
+        case 3:
+            rider.DisableSimulation(true);
+            m_V22LostFrozen = true;
+            break;
+        }
+        m_V22LostStep = m_V22LostStep + 1;
     }
 
     override void OnEngineStart()
@@ -730,33 +807,38 @@ class LFHeli_V22 extends LFHeli_Placeholder
         m_V22Tilt = Math.Min(m_V22Tilt, clearance);
         SetAnimationPhase("nacelle_tilt", m_V22Tilt);
     }
-    // The cockpit is accessed from the cabin. The common door also serves
-    // all eight troop seats, so retain its default checks everywhere else.
+    // A shut ramp only parts the cabin from the ground: whoever stands inside reaches every
+    // free seat, and the two front seats are also reached from the ground beside their window.
+    // CanReachSeatFromDoors decides by the place of the feet, so a free seat passes here.
+    // Nobody leaves a troop seat through a shut ramp, and pulling a body out keeps asking for
+    // the rear door.
     override bool CrewCanGetThrough(int posIdx)
     {
-        if (posIdx != 0 && posIdx != 1)
-            return super.CrewCanGetThrough(posIdx);
         if (super.CrewCanGetThrough(posIdx))
             return true;
         Human occupant = CrewMember(posIdx);
-        // Keep the rear door requirement for external body removal.
-        return !occupant || occupant.IsAlive();
+        if (!occupant)
+            return true;
+        return (posIdx == 0 || posIdx == 1) && occupant.IsAlive();
     }
 
     override bool CanReachSeatFromDoors(string pSeatSelection, vector pFromPos, float pDistance = 1.0)
     {
-        if (!IsDoorOpen(1))
+        if (!IsDoorOpen(1) && !V22OnDeck(pFromPos))
         {
             string access = GetDoorConditionPointFromSelection(pSeatSelection);
             if (access != "lfheli_con_driver" && access != "lfheli_con_codriver")
                 return false;
-            // CarScript only checks a horizontal distance. Require feet on
-            // the cockpit deck, inside both side walls, with the ramp shut.
-            vector feet = WorldToModel(pFromPos);
-            if (Math.AbsFloat(feet[0]) > 1.01 || feet[1] < -1.02 || feet[1] > -0.56 || feet[2] < 4.30 || feet[2] > 6.09)
-                return false;
         }
         return super.CanReachSeatFromDoors(pSeatSelection,pFromPos,pDistance);
+    }
+
+    // CarScript only checks a horizontal distance. Feet on the deck, between both side walls,
+    // from the first troop seat to the instrument panel.
+    protected bool V22OnDeck(vector worldPos)
+    {
+        vector feet = WorldToModel(worldPos);
+        return Math.AbsFloat(feet[0]) <= 1.01 && feet[1] >= -1.02 && feet[1] <= -0.56 && feet[2] >= 0.40 && feet[2] <= 6.09;
     }
 
     // The front seats open into the aircraft. Keep the vehicle alive while

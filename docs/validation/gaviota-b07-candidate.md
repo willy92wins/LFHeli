@@ -1,5 +1,8 @@
 # Gaviota B-07 / Nexo 3 candidate
 
+This is the plan written before the first flight, kept as a record. The airframe has flown since then and its model has
+changed: [its page](../LFHeli_Gaviota.md) describes the current one.
+
 This independent DayZ addon uses LFHeliCore and has its own PBO prefix,
 LFHeli_Gaviota. It does not replace OH-1 or HH-60G. The P3D and three PAA maps
 are original Gaviota assets; generator, car battery, and the blue barrel

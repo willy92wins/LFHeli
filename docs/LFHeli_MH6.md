@@ -83,7 +83,8 @@ The first time, the server writes `$profile:LFHeli/LFHeli_MH6.json` and `$profil
 the force modes and a yaw of 28 degrees per second. An existing file is never touched. The same values are in
 `examples/tuning/`.
 
-When the roll keys are released the helicopter keeps its bank and goes on turning. The opposite key or `X` levels it.
+When the roll keys are released the helicopter keeps its bank and goes on turning. The opposite key levels it. `X`, the
+auto-hover, levels it too, and then brakes and holds it in place.
 
 ## Model
 

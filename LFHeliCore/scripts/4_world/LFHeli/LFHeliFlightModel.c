@@ -32,6 +32,10 @@
 // Cruise drag (snap.m_CruiseDrag, opt-in per airframe): DragTauHorizS is a hover assist,
 // linear in speed, so on its own it holds every airframe to the same low top speed. With
 // the trait it rules up to CRUISE_FROM_MPS and a square law takes over from there.
+//
+// Auto-hover (recover with a pilot and the engine on): the stabilizer levels the airframe and
+// HoverBrakeRate takes the speed off. Level, the drag alone needs some ten seconds for it.
+// Near level it also carries the whole weight: the neutral lever is a hair short of it.
 // ============================================================================
 
 class LFHeliFlightModel
@@ -58,6 +62,11 @@ class LFHeliFlightModel
 
     // Cruise drag.
     static const float CRUISE_FROM_MPS = 10.0;         // up to this speed every airframe keeps the hover drag
+
+    // Auto-hover.
+    static const float HOVER_BRAKE_MAX_MPS2 = 8.0;     // strongest braking, the drag included
+    static const float HOVER_BRAKE_FROM_DEG = 12.0;    // none while the airframe is banked more than this,
+    static const float HOVER_BRAKE_FULL_DEG = 4.0;     // and whole from here to level
     // Yaw tau scale moved to tuning.YawResponseTauScale (D3 F1, default 1.4).
 
     static bool Solve(LFHeliSnapshot snap, LFHeliInputs inputs, bool pitchActive, bool rollActive, bool yawActive, LFHeliTuningData tuning, float dt, LFHeliTargets targets)
@@ -399,6 +408,36 @@ class LFHeliFlightModel
         if (excess <= 0)
             return hoverTau;
         return speed / (CRUISE_FROM_MPS / hoverTau + cruiseDrag * excess * excess);
+    }
+
+    // Damping, in 1/s, that the auto-hover adds to the drag of one axis. The speed ends in an
+    // exponential of brakeTauS; above HOVER_BRAKE_MAX_MPS2 the braking is constant instead.
+    // It depends on nothing but the state of the step, so owner, authority and replays agree.
+    static float HoverBrakeRate(float speed, float tiltDeg, float dragTauS, float brakeTauS)
+    {
+        float rate;
+
+        if (dragTauS < MIN_DENOM || brakeTauS < MIN_DENOM)
+            return 0;
+        rate = 1.0 / brakeTauS;
+        if (speed * rate > HOVER_BRAKE_MAX_MPS2)
+            rate = HOVER_BRAKE_MAX_MPS2 / speed;
+        rate = rate - 1.0 / dragTauS;
+        if (rate <= 0)
+            return 0;
+        return rate * HoverShare(tiltDeg);
+    }
+
+    // Part of the auto-hover that applies with a given tilt: none, a share or the whole of it.
+    static float HoverShare(float tiltDeg)
+    {
+        return Math.Clamp((HOVER_BRAKE_FROM_DEG - tiltDeg) / (HOVER_BRAKE_FROM_DEG - HOVER_BRAKE_FULL_DEG), 0.0, 1.0);
+    }
+
+    // How far from level an attitude (yaw, pitch, roll deg) is: the larger of pitch and roll.
+    static float TiltDeg(vector orient)
+    {
+        return Math.Max(Math.AbsFloat(orient[1]), Math.AbsFloat(orient[2]));
     }
 
     // Rebuild the real airframe up-axis from a commanded Euler orientation

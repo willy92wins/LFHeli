@@ -22,9 +22,11 @@ If you want to build a helicopter for DayZ, take `LFHeliCore` as it is and write
 | [`LFHeli_HH60G`](docs/LFHeli_HH60G.md) | `LFHeli_HH60G_Armed`, `LFHeli_HH60G_Cargo` | 13 or 10 | Four detachable doors, two door gunners with an M240 each and a sight for the copilot. The cargo version has six barrels in the place of three seats. Code and configuration only, its models are not included. |
 | [`LFHeli_V22`](docs/LFHeli_V22.md) | `LFHeli_V22` | 10 | Tilting nacelles, a rear ramp and tie-downs for a quad bike. |
 | [`LFHeli_Scrap`](docs/LFHeli_Scrap.md) | `LFHeli_Scrap` | 1 | Open frame with four removable kits: magnet, crop duster, twin miniguns and flamethrower. |
-| [`LFHeli_Gaviota`](docs/validation/gaviota-b07-candidate.md) | `LFHeli_Gaviota` | 1 | Homemade airframe that runs on a power generator of the game. |
+| [`LFHeli_ScrapDuo`](docs/LFHeli_ScrapDuo.md) | `LFHeli_ScrapDuo` | 2 | The Scrap made longer, with a seat ahead of the mast and another behind it, whose occupant handles the kits. A conversion kit turns a parked Scrap into one. |
+| [`LFHeli_Gaviota`](docs/LFHeli_Gaviota.md) | `LFHeli_Gaviota` | 1 | Homemade airframe that runs on a power generator of the game. |
 
-Every helicopter needs `LFHeliCore` and none needs another one. Load the core first, on the server and on every client.
+Every helicopter needs `LFHeliCore`. None needs another one, except `LFHeli_ScrapDuo`, which uses the textures and the kits
+of `LFHeli_Scrap`. Load the core first, on the server and on every client.
 
 ## What you get
 
@@ -34,9 +36,13 @@ Every helicopter needs `LFHeliCore` and none needs another one. Load the core fi
   `EMERGENCY_RECOVERY`, `CRASHED` and `SPIKE`.
 - A server-authoritative flight tick; the client of the pilot in seat 0 runs a local prediction of the same step, and
   the server state stays the authority.
-- Custom pilot inputs declared in `LFHeliCore/inputs.xml`: collective, cyclic, yaw and a recover action, with keyboard
+- Custom pilot inputs declared in `LFHeliCore/inputs.xml`: collective, cyclic, yaw and an auto-hover, with keyboard
   and controller bindings.
+- An auto-hover on one key: the helicopter levels, brakes and holds its place and its height until the pilot moves the
+  stick or the lever. The pedals turn it on the spot.
 - A client HUD (`LFHeliHUD`) laid out on a 1920x1080 canvas and scaled to the screen.
+- A list of the controls for the pilot (`LFHeliControls`), above the action prompts of the game and drawn like them, with
+  the keys that each player has bound.
 - A FLIR sight with three vision modes (normal, NVG, thermal); the thermal view is driven by a post-process requester
   (`PPERequester_LFHeliFLIRThermal`).
 - Fire control for the airframes that carry weapons: one shot for every click, one per second while the button is held,
@@ -45,25 +51,34 @@ Every helicopter needs `LFHeliCore` and none needs another one. Load the core fi
   cruise speed, a tank measured in hours of flight and a collective that answers at once on the machine of the pilot.
 - A pilot side that flies the same step as the server and spreads the corrections out instead of jumping
   (`LFHeliOwnerSync`).
+- Parked helicopters that stay where they were left when the server restarts.
 - Doors handled as separate `CarDoor` items with open and close actions.
 - Per-class flight tuning in a JSON file under the server profile (`$profile:LFHeli/<classname>.json`).
 
 ## Status
 
 - Developed on DayZ 1.29 and now run on DayZ 1.30.164484 (DayZDiag, dedicated server and one client). The framework and
-  the six helicopters load together there and compile without script errors.
+  the seven helicopters load together there and compile without script errors.
 - Checked in the game: the OH-1 and the V-22 lose no engine health without coolant (eight minutes with the engine
   running, the V-22 on the ground only). Whoever leaves any of the four seats of the MH-6 lands on the ground and walks
   away. The V-22 appears with its engine whole on flat ground and on a slope of 0.3 degrees. On a server without flight
-  profiles, the OH-1, the V-22 and both versions of the HH-60G write their own and leave alone any that is already there.
-- One known defect without a complete fix: on a slope of about two degrees, the V-22 can appear with 17 % less engine
+  profiles, every airframe writes its own and leaves alone any that is already there, except the two earlier classes of the
+  HH-60G.
+- The nine current classes start and stop at the first order. An order that the network loses is given again: 48 out of 48
+  reached the server in the armed HH-60G, half of them with the game of the pilot at 19 frames per second.
+- From 120 km/h, the auto-hover stops the MH-6 and the V-22 in about six seconds and a hundred metres. The Scrap held still
+  for two minutes without losing a centimetre of height.
+- When the server restarts, parked helicopters stay in place within two millimetres. Hulls that an earlier core had sunk
+  into the ground go back to their height at the next start.
+- Known defects. On a slope of about two degrees, the V-22 can appear with 17 % less engine
   health and the HH-60G with 11 % less chassis health. It happens when they are created level instead of laid on the
-  ground.
-- The MH-6 has been flown by hand since the flight traits were added. On autopilot, the OH-1, the V-22 and both versions of
-  the HH-60G took off, flew a full circuit and landed without damage, within 10 % of the simulation of their flight code.
-  The Scrap and the Gaviota declare none of the traits, so they keep the flight they had.
-- The pilot side of `LFHeliOwnerSync.c` has been checked in a simulator that runs the code of the mod and has been loaded
-  in the game. A clean flight by hand is still pending.
+  ground. At take-off the picture of the pilot jumps once, 5 to 14 cm, when the first correction of the server arrives.
+- The MH-6, the V-22 and the Scrap have been flown by hand. On autopilot, the OH-1, the V-22, both versions of the HH-60G,
+  the two-seat Scrap and the Gaviota took off, flew a full circuit and landed without damage.
+- With the pilot side of `LFHeliOwnerSync.c`, the two-seat Scrap flew for 55 seconds and the Gaviota for 720 steps without
+  one correction of the server. Without it, the two-seat Scrap had more than three per second.
+- All of this was measured with one player and the server on the same computer. Two real players in the two-seat Scrap have
+  not been tested.
 - The helicopters are working examples, not finished art.
 - Enforce Script has no offline compiler. Compilation is only confirmed when the game starts.
 - The build scripts and the automated flight bench used during development are not part of this repository.
@@ -78,6 +93,7 @@ Every helicopter needs `LFHeliCore` and none needs another one. Load the core fi
 | `LFHeli_HH60G/` | A helicopter with door guns, in two versions of 13 and 10 seats: scripts, animation clips, `config.cpp` and `models/model.cfg`. Its models and textures are not included. |
 | `LFHeli_V22/` | A tiltrotor with a cargo hold: script, model and textures. |
 | `LFHeli_Scrap/` | A one-seat open helicopter and its four kits: scripts, five models, textures and user interface. |
+| `LFHeli_ScrapDuo/` | The two-seat Scrap and its conversion kit: scripts, two models and animation clips. Its textures are those of `LFHeli_Scrap/`. |
 | `LFHeli_Gaviota/` | A one-seat homemade helicopter: script, model and textures. |
 | `docs/` | One page per helicopter, optional Central Economy entries and validation notes. |
 | `examples/tuning/` | The flight profile of each class, as used in development. |
@@ -105,7 +121,7 @@ The framework reads a small set of `lfheli*` parameters from the airframe's `con
 | `lfheliCruiseDrag` | float, 1/m | Square-law drag above 10 m/s. It sets the top speed; without it the hover assist holds every airframe at 75 to 100 km/h. | `0.0049` (`LFHeli_MH6`) |
 | `lfheliFuelHours` | float | Hours of flight in a full tank. Without it only the fuel use of the engine counts. | `1` (`LFHeli_V22`) |
 | `lfheliPredictCollective` | int (bool) | The machine of the pilot computes the collective too, instead of waiting for the server. | `1` (`LFHeli_OH1`) |
-| `lfheliOwnerExact` | int (bool) | Turns `LFHeliOwnerSync` on or off. By default it follows `lfheliPredictCollective`. | not set |
+| `lfheliOwnerExact` | int (bool) | Turns `LFHeliOwnerSync` on or off. By default it follows `lfheliPredictCollective`. | `1` (`LFHeli_Scrap`) |
 | `lfheliPipperNoseMS`, `lfheliPipperTailMS` | float[3] | Two points of the model that give the line of sight. Without both the HUD draws no pipper. | `LFHeli_OH1`, `LFHeli_MH6` |
 
 An airframe with weapons overrides two methods of `LFHeli_Base`: `LFHeliShoot()`, called on the client of the pilot for
@@ -159,7 +175,7 @@ complete airframe, with its model.
 ## Controls
 
 The default preset in `LFHeliCore/inputs.xml` maps the pilot actions as follows. Each action also has a controller
-button in the same preset, except the recover action.
+button in the same preset, except the auto-hover.
 
 | Action | Default key | Meaning |
 |---|---|---|
@@ -171,8 +187,14 @@ button in the same preset, except the recover action.
 | `UALFHeliCyclicRight` | `D` | Cyclic right |
 | `UALFHeliYawLeft` | `Q` | Yaw left |
 | `UALFHeliYawRight` | `E` | Yaw right |
-| `UALFHeliRecover` | `X` | Recover |
+| `UALFHeliRecover` | `X` | Auto-hover |
 | `UALFHeliShoot` | Right mouse button | Fire, in the airframes that carry weapons |
+
+The auto-hover stays on after its key is released. It ends when the pilot moves the cyclic or the collective, once the
+helicopter is level, and the pedals turn the helicopter without ending it. The list on the screen lights the key for as long
+as it is on. An airframe with its own rules for what works in flight has to count this state too: ask
+`IsFlightActiveState()` instead of comparing the state with `FLIGHT`, as `LFKFlying()` does in
+`LFHeli_Scrap/scripts/4_World/LFHeli_Scrap.c`.
 
 The FLIR sight opens only on a server, not in a single-player session. It reads its own controls: `ESC` or `Space`
 exits, `Q` cycles the vision mode, the mouse or `W`, `A`, `S` and `D` pan the sight, and the wheel or `+` and `-` zoom.
@@ -187,11 +209,11 @@ the public field names of `LFHeliTuningData` (`LFHeliCore/scripts/3_game/LFHeli/
 is declared with its default.
 
 Those built-in defaults are the first flight model of the framework, which writes the velocity of the body. The airframes
-of this repository are meant to fly with forces (`VerticalForceMode` and `AttitudeForceMode` at `1`). The MH-6, the OH-1,
-the V-22 and the HH-60G write a profile with those modes and their own rates the first time that one of them appears, so
-there is nothing to copy. They never touch an existing file: if your server already has one with the defaults, stop the
-server and delete it, or replace it with the one in `examples/tuning/`. The Scrap does not write its own: copy its file
-from there with the server stopped. The Gaviota has no example yet.
+of this repository are meant to fly with forces (`VerticalForceMode` and `AttitudeForceMode` at `1`). Each of them, except
+the two earlier classes of the HH-60G, writes a profile with those modes and its own rates the first time that it appears,
+so there is nothing to copy. An existing file is never touched: if your server already has one with the defaults, stop the
+server and delete it, or replace it with the one in `examples/tuning/`. With the defaults the server moves the helicopter
+and the machine of the pilot only follows it, so it shakes on the screen.
 
 A few example fields with their default value:
 

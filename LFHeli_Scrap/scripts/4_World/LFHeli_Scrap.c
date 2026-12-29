@@ -18,7 +18,7 @@ class LFHeli_Scrap extends LFHeli_Placeholder
 
     bool LFKFlying()
     {
-        if (!GetGame().IsDedicatedServer() || !EngineIsOn() || m_State != LFHeliState.FLIGHT || !m_Snap)
+        if (!GetGame().IsDedicatedServer() || !EngineIsOn() || !IsFlightActiveState() || !m_Snap)
             return false;
         return m_Snap.ComputeAGL(GetPosition()) > 0.20;
     }
@@ -142,41 +142,84 @@ class LFHeli_Scrap extends LFHeli_Placeholder
     // Replaying neutral moves after a soft contact can integrate gravity
     // again before the ground state arrives. End only the local replay
     // at rest. New moves are still sampled and sent to the server.
+    // Decided before the Core sees the Move: LFHeliOwnerSync takes the step after a Move
+    // that it was given for a repeated one, and none follows a refused Move.
     protected override event bool ReplayMove(PawnMove pMove)
     {
-        if (!super.ReplayMove(pMove))
-            return false;
-        bool atRest = m_State == LFHeliState.GROUND_READY && !m_FlightAirborne;
-        bool landing = m_State == LFHeliState.FLIGHT && m_FlightAirborne;
-        if ((!atRest && !landing) || m_LiftoffTicks != 0)
-            return true;
-        if (GetGame().IsServer() || !IsOwner() || !CrewMember(0) || !m_Tuning || !m_Snap || !ForceCommitEnabled())
-            return true;
         LFHeliMove move = LFHeliMove.Cast(pMove);
-        if (!move || move.m_CollectiveRaw != 0 || move.m_RecoverRaw || move.m_CyclicPitchRaw != 0 || move.m_CyclicRollRaw != 0 || move.m_YawRaw != 0)
-            return true;
-        float now = GetGame().GetTickTime();
-        if (landing && (now - m_LastContactTime > TOUCHDOWN_CONTACT_FRESH_S || IsForceSpikeWindowCli()))
-            return true;
-        if (now - m_MirrorRestoreTime > OWNER_MIRROR_FRESH_S)
-            return true;
-        return !IsGroundedForSleep();
+        if (ScrapEndsReplay(move))
+        {
+            m_Inputs.ReadFromMove(move);
+            return false;
+        }
+        return super.ReplayMove(pMove);
     }
 
-#ifndef SERVER
-    // Apply after gameplay updates so the next native sync does not
-    // replace the adjustment before it can be drawn.
+    protected bool ScrapEndsReplay(LFHeliMove move)
+    {
+        // Rotor below working speed: nothing flies the helicopter, whatever the pilot holds.
+        bool idle = m_State == LFHeliState.PARKED || m_State == LFHeliState.SPOOLING;
+        bool atRest = m_State == LFHeliState.GROUND_READY && !m_FlightAirborne;
+        bool landing = m_State == LFHeliState.FLIGHT && m_FlightAirborne;
+        if ((!idle && !atRest && !landing) || m_LiftoffTicks != 0)
+            return false;
+        if (GetGame().IsServer() || !IsOwner() || !CrewMember(0) || !m_Tuning || !m_Snap || !m_Inputs || !ForceCommitEnabled())
+            return false;
+        if (!move)
+            return false;
+        if (!idle && (move.m_CollectiveRaw != 0 || move.m_RecoverRaw || move.m_CyclicPitchRaw != 0 || move.m_CyclicRollRaw != 0 || move.m_YawRaw != 0))
+            return false;
+        float now = GetGame().GetTickTime();
+        if (landing && (now - m_LastContactTime > TOUCHDOWN_CONTACT_FRESH_S || IsForceSpikeWindowCli()))
+            return false;
+        if (now - m_MirrorRestoreTime > OWNER_MIRROR_FRESH_S)
+            return false;
+        if (landing)
+            return IsGroundedForSleep();
+        // The server already says that it is not airborne. The height over the terrain cannot
+        // tell that on a roof, a slab or a slope; a hull that falls is told by its speed.
+        return GetVelocity(this).Length() <= SLEEP_MAX_SPEED_MPS;
+    }
+
+    // Two things around the start of the Core: the flight profile, written before the Core
+    // looks for it, and the view of the other players' machines.
     override void EEInit()
     {
+        if (GetGame() && GetGame().IsServer())
+            ScrapWriteFirstProfile();
         super.EEInit();
+#ifndef SERVER
+        // Apply after gameplay updates so the next native sync does not
+        // replace the adjustment before it can be drawn.
         if (GetGame() && !GetGame().IsServer() && !GetGame().IsDedicatedServer())
         {
             ScriptInvoker queue = GetGame().GetPostUpdateQueue(CALL_CATEGORY_GAMEPLAY);
             if (queue && queue.Count(ScrapUpdateRemoteView) == 0)
                 queue.Insert(ScrapUpdateRemoteView);
         }
+#endif
     }
 
+    // The flight approved for this airframe: forces instead of written velocities, so the
+    // pilot predicts the flight, and a touchdown decided by contact. By default the Core has
+    // the forces off and closes the touchdown at 0.4 m. An existing file is never touched.
+    protected void ScrapWriteFirstProfile()
+    {
+        string path = LFHeliTuningData.PROFILE_DIR + "\\" + GetType() + ".json";
+        if (FileExist(path))
+            return;
+        if (!FileExist(LFHeliTuningData.PROFILE_DIR))
+            MakeDirectory(LFHeliTuningData.PROFILE_DIR);
+        LFHeliTuningData data = new LFHeliTuningData();
+        data.VerticalForceMode = 1;
+        data.AttitudeForceMode = 1;
+        data.TouchdownAglM = 0.06;
+        string err;
+        if (!JsonFileLoader<LFHeliTuningData>.SaveFile(path, data, err))
+            Print("[LF-SCRAP] flight profile not written: " + err);
+    }
+
+#ifndef SERVER
     override void EEDelete(EntityAI parent)
     {
         if (GetGame())
