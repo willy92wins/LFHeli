@@ -5,7 +5,7 @@ A light helicopter with two seats, one behind the other. Load it after the core 
 
 ## Parts
 
-A new airframe needs a `CarBattery`, a `SparkPlug` and fuel to start. It also takes two `HeadlightH7`. The tank holds 90 L,
+A new airframe needs a `CarBattery`, a `SparkPlug` and fuel to start. It takes no bulbs: the model has no headlights. The tank holds 90 L,
 about one hour of flight.
 
 It needs no radiator and no coolant. The model has no radiator to aim at, so its script turns off the rule of the cars that

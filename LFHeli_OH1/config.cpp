@@ -171,7 +171,7 @@ class CfgVehicles
         };
 
         // Override OffroadHatchback's UI categories. Logical attachments[] above
-        // still includes the hidden radiator, for the airframes saved with one,
+        // still includes the hidden radiator and bulbs, for the airframes saved with them,
         // but no Niva hood/trunk/wheel slots leak into the helicopter inventory
         // panel.
         class GUIInventoryAttachmentsProps
@@ -190,8 +190,6 @@ class CfgVehicles
                 icon = "set:dayz_inventory image:cat_vehicle_body";
                 attachmentSlots[] =
                 {
-                    "Reflector_1_1",
-                    "Reflector_2_1",
                     "LFHeli_door_1",
                     "LFHeli_door_2"
                 };

@@ -38,4 +38,12 @@ class LFHeli_OH1 extends LFHeli_Placeholder
     {
         return false;
     }
+
+    // The model has no headlight points, so a bulb lights nothing.
+    override protected void LFHeliFitPart(string slotName, string itemType)
+    {
+        if (itemType == "HeadlightH7")
+            return;
+        super.LFHeliFitPart(slotName, itemType);
+    }
 }
