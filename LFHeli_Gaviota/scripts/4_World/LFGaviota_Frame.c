@@ -59,6 +59,12 @@ class LFGaviota_Frame extends ItemBase
         return true;
     }
 
+    // The prompt stays beside the crosshair: from one end the middle of the airframe is out of view.
+    override bool HasFixedActionTargetCursorPosition()
+    {
+        return true;
+    }
+
     override bool CanPutInCargo(EntityAI parent)
     {
         return false;

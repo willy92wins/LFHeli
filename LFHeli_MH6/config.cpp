@@ -92,7 +92,7 @@ class CfgVehicles
 		lfheliCrewSeatCount=4;
 		lfheliHasFlir=1;
 		lfheliRollHold=1;
-		lfheliCruiseDrag=0.0049;
+		lfheliCruiseDrag=0.0033;
 		lfheliPredictCollective=1;
 		lfheliFuelHours=1;
 		fuelCapacity=60;

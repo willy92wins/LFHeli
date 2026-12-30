@@ -43,6 +43,9 @@ of `LFHeli_Scrap`. Load the core first, on the server and on every client.
 - A client HUD (`LFHeliHUD`) laid out on a 1920x1080 canvas and scaled to the screen.
 - A list of the controls for the pilot (`LFHeliControls`), above the action prompts of the game and drawn like them, with
   the keys that each player has bound.
+- An action prompt that stays beside the crosshair on every vehicle, those of the game included (`LFHeliPrompt`). The game
+  pins it to the centre of the vehicle, which is out of view from most places beside a long one, and left it cut off at the
+  edge of the screen.
 - A FLIR sight with three vision modes (normal, NVG, thermal); the thermal view is driven by a post-process requester
   (`PPERequester_LFHeliFLIRThermal`).
 - Fire control for the airframes that carry weapons: one shot for every click, one per second while the button is held,
@@ -79,6 +82,8 @@ of `LFHeli_Scrap`. Load the core first, on the server and on every client.
   one correction of the server. Without it, the two-seat Scrap had more than three per second.
 - A Gaviota welded out of a barrel took off, hovered and landed without damage. A half-finished airframe kept its place, its
   materials and its lifetime when the server restarted, and was finished afterwards.
+- The action prompt was whole in 110 looks at the seven helicopters, the airframe of the Gaviota, a truck and a car, at
+  1920x1080. Other resolutions have only been calculated.
 - All of this was measured with one player and the server on the same computer. Two real players in the two-seat Scrap have
   not been tested.
 - The helicopters are working examples, not finished art.
@@ -120,7 +125,7 @@ The framework reads a small set of `lfheli*` parameters from the airframe's `con
 | `lfheliHasFlir` | int (bool) | Declares that the airframe carries the FLIR sight. | `1` (`LFHeli_OH1`) |
 | `lfheliCrewSeatCount` | int | Number of crew seats the core must map for get-in. | `10` (`LFHeli_HH60G`) |
 | `lfheliRollHold` | int (bool) | The bank stays where the pilot leaves it instead of going back to level. | `1` (`LFHeli_MH6`) |
-| `lfheliCruiseDrag` | float, 1/m | Square-law drag above 10 m/s. It sets the top speed; without it the hover assist holds every airframe at 75 to 100 km/h. | `0.0049` (`LFHeli_MH6`) |
+| `lfheliCruiseDrag` | float, 1/m | Square-law drag above 10 m/s. It sets the top speed; without it the hover assist holds every airframe at 75 to 100 km/h. | `0.0033` (`LFHeli_MH6`) |
 | `lfheliFuelHours` | float | Hours of flight in a full tank. Without it only the fuel use of the engine counts. | `1` (`LFHeli_V22`) |
 | `lfheliPredictCollective` | int (bool) | The machine of the pilot computes the collective too, instead of waiting for the server. | `1` (`LFHeli_OH1`) |
 | `lfheliOwnerExact` | int (bool) | Turns `LFHeliOwnerSync` on or off. By default it follows `lfheliPredictCollective`. | `1` (`LFHeli_Scrap`) |
