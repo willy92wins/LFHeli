@@ -48,9 +48,9 @@ class LFHeli_MH6 extends LFHeli_Placeholder
     }
 
     // The core fills a missing $profile:LFHeli\<class>.json with its old kinematic
-    // defaults. The fleet flies with forces, and this light airframe yaws a little
-    // faster than the rest: write that profile before the core looks for the file.
-    // An existing file is never touched.
+    // defaults. The fleet flies with forces, and this light airframe answers its
+    // controls quicker than the rest: write that profile before the core looks for
+    // the file. An existing file is never touched.
     protected void MH6WriteFirstProfile()
     {
         string path = LFHeliTuningData.PROFILE_DIR + "\\" + GetType() + ".json";
@@ -62,7 +62,12 @@ class LFHeli_MH6 extends LFHeli_Placeholder
         data.VerticalForceMode = 1;
         data.AttitudeForceMode = 1;
         data.TouchdownAglM = 0.06;
-        data.YawRateMaxDegS = 28.0;
+        data.CyclicRateMaxDegS = 44.0;
+        data.TauAngularAttackS = 0.42;
+        data.TauAngularReleaseS = 0.34;
+        data.YawRateMaxDegS = 32.0;
+        data.StabSoftDeg = 27.0;
+        data.StabHardDeg = 43.5;
         string err;
         if (!JsonFileLoader<LFHeliTuningData>.SaveFile(path, data, err))
             Print("[LFHELI-MH6] flight profile not written: " + err);

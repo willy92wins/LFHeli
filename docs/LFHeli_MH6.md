@@ -80,8 +80,19 @@ mounts), 13 `camo_pods`, 14 `camo_interior`, 15 `camo_glass`.
 ## Flight profile
 
 The first time, the server writes `$profile:LFHeli/LFHeli_MH6.json` and `$profile:LFHeli/LFHeli_MH6_Transport.json` with
-the force modes and a yaw of 28 degrees per second. An existing file is never touched. The same values are in
+the force modes and controls that answer quicker than those of the other airframes. The same values are in
 `examples/tuning/`.
+
+| Measured in the game | |
+|---|---|
+| Top speed, after 16 seconds with the nose down | 157 km/h |
+| From hover to 100 km/h | 5.4 seconds |
+| Bank of 25 degrees | 0.9 seconds |
+| Turn with the pedals | 34 degrees per second |
+
+An existing file is never touched. The top speed comes from `lfheliCruiseDrag`, in the `config.cpp` of the addon, but the
+answer of the controls comes from the file. A server that wrote its files with an earlier version keeps the slower controls
+until they are replaced with those of `examples/tuning/`, or deleted, with the server stopped.
 
 When the roll keys are released the helicopter keeps its bank and goes on turning. The opposite key levels it. `X`, the
 auto-hover, levels it too, and then brakes and holds it in place.
