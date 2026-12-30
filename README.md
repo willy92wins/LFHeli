@@ -23,7 +23,7 @@ If you want to build a helicopter for DayZ, take `LFHeliCore` as it is and write
 | [`LFHeli_V22`](docs/LFHeli_V22.md) | `LFHeli_V22` | 10 | Tilting nacelles, a rear ramp and tie-downs for a quad bike. |
 | [`LFHeli_Scrap`](docs/LFHeli_Scrap.md) | `LFHeli_Scrap` | 1 | Open frame with four removable kits: magnet, crop duster, twin miniguns and flamethrower. |
 | [`LFHeli_ScrapDuo`](docs/LFHeli_ScrapDuo.md) | `LFHeli_ScrapDuo` | 2 | The Scrap made longer, with a seat ahead of the mast and another behind it, whose occupant handles the kits. A conversion kit turns a parked Scrap into one. |
-| [`LFHeli_Gaviota`](docs/LFHeli_Gaviota.md) | `LFHeli_Gaviota` | 1 | Homemade airframe that runs on a power generator of the game. |
+| [`LFHeli_Gaviota`](docs/LFHeli_Gaviota.md) | `LFHeli_Gaviota` | 1 | Homemade airframe that runs on a power generator of the game. Players can weld one out of a blue barrel. |
 
 Every helicopter needs `LFHeliCore`. None needs another one, except `LFHeli_ScrapDuo`, which uses the textures and the kits
 of `LFHeli_Scrap`. Load the core first, on the server and on every client.
@@ -77,6 +77,8 @@ of `LFHeli_Scrap`. Load the core first, on the server and on every client.
   the two-seat Scrap and the Gaviota took off, flew a full circuit and landed without damage.
 - With the pilot side of `LFHeliOwnerSync.c`, the two-seat Scrap flew for 55 seconds and the Gaviota for 720 steps without
   one correction of the server. Without it, the two-seat Scrap had more than three per second.
+- A Gaviota welded out of a barrel took off, hovered and landed without damage. A half-finished airframe kept its place, its
+  materials and its lifetime when the server restarted, and was finished afterwards.
 - All of this was measured with one player and the server on the same computer. Two real players in the two-seat Scrap have
   not been tested.
 - The helicopters are working examples, not finished art.
@@ -94,7 +96,7 @@ of `LFHeli_Scrap`. Load the core first, on the server and on every client.
 | `LFHeli_V22/` | A tiltrotor with a cargo hold: script, model and textures. |
 | `LFHeli_Scrap/` | A one-seat open helicopter and its four kits: scripts, five models, textures and user interface. |
 | `LFHeli_ScrapDuo/` | The two-seat Scrap and its conversion kit: scripts, two models and animation clips. Its textures are those of `LFHeli_Scrap/`. |
-| `LFHeli_Gaviota/` | A one-seat homemade helicopter: script, model and textures. |
+| `LFHeli_Gaviota/` | A one-seat homemade helicopter and the airframe that players weld it from: scripts, models and textures. |
 | `docs/` | One page per helicopter, optional Central Economy entries and validation notes. |
 | `examples/tuning/` | The flight profile of each class, as used in development. |
 | `THIRD-PARTY.md` | What in this repository comes from other authors, and under which terms. |
