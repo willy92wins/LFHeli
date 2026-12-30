@@ -103,10 +103,14 @@ class LFHeli_Gaviota extends LFHeli_Placeholder
         return GetVelocity(this).Length() <= SLEEP_MAX_SPEED_MPS;
     }
 
+    // Fitted to the helicopter or to its bare airframe.
     static bool IsMountedDrive(Object candidate)
     {
         PowerGenerator drive = PowerGenerator.Cast(candidate);
-        return drive && LFHeli_Gaviota.Cast(drive.GetHierarchyParent());
+        if (!drive)
+            return false;
+        EntityAI holder = drive.GetHierarchyParent();
+        return LFHeli_Gaviota.Cast(holder) || LFGaviota_Frame.Cast(holder);
     }
 
     protected PowerGenerator GaviotaDrive()
