@@ -18,11 +18,17 @@
 
 static const string LFHELI_FLIR_THERMAL_TEX_HOT = "LFHeliCore\\data\\thermal\\lfheli_thermal_hot.paa";
 static const string LFHELI_FLIR_THERMAL_TEX_WARM = "LFHeliCore\\data\\thermal\\lfheli_thermal_warm.paa";
+// Every material of the sight is solid (Super family). A Glass one writes no depth: the nape,
+// the back of the collar and the eyeballs show through the face.
 static const string LFHELI_FLIR_THERMAL_MAT_GLOW = "LFHeliCore\\data\\thermal\\lfheli_thermal_glow.rvmat";
 // Clothing reads cooler than skin: cloth insulates, so a dressed torso should not burn as
-// bright as a bare arm. Same hue as the hot tier, roughly 40% of its emissive.
+// bright as a bare arm. Same texture as the hot tier, two thirds of its emissive.
 static const string LFHELI_FLIR_THERMAL_MAT_CLOTH = "LFHeliCore\\data\\thermal\\lfheli_thermal_glowmid.rvmat";
 static const string LFHELI_FLIR_THERMAL_MAT_DIM = "LFHeliCore\\data\\thermal\\lfheli_thermal_glowdim.rvmat";
+// The head keeps its own textures: the cut-out of the hair and beard cards is in their
+// alpha, and an opaque texture shows every card whole. Only the material changes.
+static const string LFHELI_FLIR_THERMAL_MAT_HAIR = "LFHeliCore\\data\\thermal\\lfheli_thermal_hair.rvmat";
+static const string LFHELI_FLIR_THERMAL_MAT_FACE = "LFHeliCore\\data\\thermal\\lfheli_thermal_face.rvmat";
 
 static const float LFHELI_FLIR_THERMAL_SCAN_INTERVAL_S = 0.5;
 // Product: leave at 1200 until a flight with men>=1 measures the player-replication
@@ -97,9 +103,8 @@ class LFHeliFLIRThermalPaint
     protected static ref array<float> s_DeferredDistSq;
     // Clothing slots that cover a character's silhouette, resolved to ids once.
     protected static ref array<int> s_CharacterSlotIds;
-    // Characters whose face/hands channel this session overrode. Restore is
-    // PluginLifespan.SynchBeardVisual using the remote's NetSynced lifespan state;
-    // no orig tex/mat pair is stored.
+    // Characters whose face/hands channel this session overrode. That channel has no
+    // getters, so no pair is stored: LFHeliRestoreFace reads the face each one owns.
     protected static ref array<Man> s_FacePainted;
     protected static int s_ScanCounter;
     protected static int s_LivingSeen;
@@ -220,6 +225,7 @@ class LFHeliFLIRThermalPaint
         // INVALID for an unknown name and the loop skips it in silence
         // (inventoryslots.c:27-38), so a wrong name costs a body part with no error.
         // Both casings are inserted where there is any doubt: an INVALID entry is free.
+        // Weapons on the back ("Shoulder", "Melee") stay out: they hold no body heat.
         s_CharacterSlotIds.Insert(InventorySlots.GetSlotIdFromString("Head"));
         s_CharacterSlotIds.Insert(InventorySlots.GetSlotIdFromString("Headgear"));
         s_CharacterSlotIds.Insert(InventorySlots.GetSlotIdFromString("Mask"));
@@ -230,7 +236,6 @@ class LFHeliFLIRThermalPaint
         s_CharacterSlotIds.Insert(InventorySlots.GetSlotIdFromString("Hips"));
         s_CharacterSlotIds.Insert(InventorySlots.GetSlotIdFromString("Gloves"));
         s_CharacterSlotIds.Insert(InventorySlots.GetSlotIdFromString("Armband"));
-        s_CharacterSlotIds.Insert(InventorySlots.GetSlotIdFromString("Shoulder"));
         s_CharacterSlotIds.Insert(InventorySlots.GetSlotIdFromString("Legs"));
         s_CharacterSlotIds.Insert(InventorySlots.GetSlotIdFromString("legs"));
         s_CharacterSlotIds.Insert(InventorySlots.GetSlotIdFromString("Feet"));
@@ -731,9 +736,6 @@ class LFHeliFLIRThermalPaint
     // scripts\3_game\systems\inventory\inventory.c:224,257
     //
     // Face/hands use the dedicated Man channel (SetFaceTexture / SetFaceMaterial).
-    // Restore does not capture a pair: PluginLifespan.SynchBeardVisual reapplies
-    // the remote's NetSynced lifespan state. Call sits after the slot walk; order
-    // vs placeholders no longer matters.
     protected static void PaintCharacterSurfaces(EntityAI character, string skinTex, string skinMat)
     {
         GameInventory inventory;
@@ -761,7 +763,8 @@ class LFHeliFLIRThermalPaint
         for (i = 0; i < slotCount; i = i + 1)
         {
             slotId = s_CharacterSlotIds.Get(i);
-            if (slotId < 0)
+            // Valid ids can be negative: only INVALID means that the slot does not exist.
+            if (slotId == InventorySlots.INVALID)
                 continue;
 
             attachment = inventory.FindAttachment(slotId);
@@ -773,93 +776,88 @@ class LFHeliFLIRThermalPaint
             }
 
             placeholder = inventory.FindPlaceholderForSlot(slotId);
-            if (placeholder)
+            if (Head.Cast(placeholder))
+                PaintOrRefresh(placeholder, "", LFHELI_FLIR_THERMAL_MAT_HAIR);
+            else if (placeholder)
                 PaintOrRefresh(placeholder, skinTex, skinMat);
         }
 
         if (hadCloth)
             s_PlWithCloth = s_PlWithCloth + 1;
 
-        PaintFaceAndHands(character, skinTex, skinMat);
+        PaintFaceAndHands(character);
     }
 
-    // Face and hands ride a dedicated engine channel (man.c:32-35). Fail-closed:
-    // only PlayerBase is painted, and only if PluginLifespan.GetInstance() exists
-    // so restore can call SynchBeardVisual (pluginlifespan.c:40-43, 365-406).
-    // Head_Default hiddenSelections are beard/hair only (heads/config.cpp:940);
-    // those are not a restore pair. A stuck glowing face outlives the sight; an
-    // unpainted head does not.
-    protected static void PaintFaceAndHands(EntityAI character, string tex, string mat)
+    // Face and hands ride a dedicated engine channel without getters (man.c:32-35).
+    // Fail-closed: only a player whose own face is known is painted, because a stuck
+    // glowing face outlives the sight and an unpainted head does not.
+    protected static void PaintFaceAndHands(EntityAI character)
     {
-        Man man;
         PlayerBase pb;
         PluginLifespan lifespan;
-        int idx;
+        string ownTex;
+        string ownMat;
 
-        man = Man.Cast(character);
-        if (!man)
-            return;
-
-        pb = PlayerBase.Cast(man);
+        pb = PlayerBase.Cast(character);
         if (!pb)
             return;
 
-        // PluginLifespan.GetInstance: scripts\4_world\plugins\pluginbase\pluginlifespan.c:40-43
+        if (s_FacePainted.Find(pb) == -1)
+        {
+            lifespan = PluginLifespan.GetInstance();
+            if (!lifespan)
+                return;
+            if (!lifespan.LFHeliOwnFace(pb, ownTex, ownMat))
+                return;
+            s_FacePainted.Insert(pb);
+        }
+
+        pb.SetFaceMaterial(LFHELI_FLIR_THERMAL_MAT_FACE);
+    }
+
+    // Vanilla writes the face, the beard and the bare hands again on every variable sync of
+    // a player (playerbase.c:6174-6188). Without this they would flash cold until the next scan.
+    static void OnLookSynched(PlayerBase player)
+    {
+        if (!s_Active)
+            return;
+        if (s_FacePainted.Find(player) == -1)
+            return;
+
+        PaintCharacterSurfaces(player, LFHELI_FLIR_THERMAL_TEX_HOT, LFHELI_FLIR_THERMAL_MAT_GLOW);
+    }
+
+    // Takes one character off the list and gives back the face it owns.
+    protected static void RestoreFace(int index)
+    {
+        PlayerBase pb;
+        PluginLifespan lifespan;
+
+        pb = PlayerBase.Cast(s_FacePainted.Get(index));
+        s_FacePainted.Remove(index);
+        if (!pb)
+            return;
+
         lifespan = PluginLifespan.GetInstance();
         if (!lifespan)
             return;
 
-        // Repaint every scan, not only on first entry: vanilla reapplies the
-        // face on each player variable sync, so a one-shot paint leaves the
-        // body hot and the face cold. The list only tracks who needs restoring.
-        idx = s_FacePainted.Find(man);
-        if (idx == -1)
-            s_FacePainted.Insert(man);
-
-        man.SetFaceTexture(tex);
-        man.SetFaceMaterial(mat);
+        // SynchBeardVisual also brings the grown beard back, but it does nothing for a
+        // dead player nor for a class without beard levels, such as every woman.
+        lifespan.SynchBeardVisual(pb, pb.GetLifeSpanState());
+        lifespan.LFHeliRestoreFace(pb);
     }
 
-    // Called from ClearAll (full drain) and from the unseen sweep for men not
-    // reaffirmed this scan. An alive man restores with SynchBeardVisual(player,
-    // GetLifeSpanState()); a dead one uses LFHeliRestoreFace because
-    // SynchBeardVisual returns early for a corpse and would leave it painted.
+    // Called from ClearAll: full drain.
     protected static void RestoreFaces()
     {
         int i;
-        int count;
-        Man man;
-        PlayerBase pb;
-        PluginLifespan lifespan;
 
-        if (!s_FacePainted)
-            return;
-
-        count = s_FacePainted.Count();
-        for (i = count - 1; i >= 0; i = i - 1)
-        {
-            man = s_FacePainted.Get(i);
-            if (man)
-            {
-                pb = PlayerBase.Cast(man);
-                if (pb)
-                {
-                    lifespan = PluginLifespan.GetInstance();
-                    if (lifespan)
-                    {
-                        // SynchBeardVisual returns early for a dead player, which
-                        // would leave the corpse painted; restore its face directly.
-                        if (pb.IsAlive())
-                            lifespan.SynchBeardVisual(pb, pb.GetLifeSpanState());
-                        else
-                            lifespan.LFHeliRestoreFace(pb);
-                    }
-                }
-            }
-            s_FacePainted.Remove(i);
-        }
+        for (i = s_FacePainted.Count() - 1; i >= 0; i = i - 1)
+            RestoreFace(i);
     }
 
+    // An empty tex keeps the texture of each selection and skips the ones that wear none.
     protected static bool PaintOrRefresh(EntityAI target, string tex, string mat)
     {
         LFHeliFLIRThermalPaintRecord rec;
@@ -887,7 +885,9 @@ class LFHeliFLIRThermalPaint
             {
                 oldTex = target.GetObjectTexture(i);
                 oldMat = target.GetObjectMaterial(i);
-                if (oldTex != tex)
+                if (tex == "" && oldTex == "")
+                    continue;
+                if (tex != "" && oldTex != tex)
                 {
                     target.SetObjectTexture(i, tex);
                     refreshed = true;
@@ -936,8 +936,11 @@ class LFHeliFLIRThermalPaint
             oldMat = target.GetObjectMaterial(i);
             rec.m_OriginalTextures.Insert(oldTex);
             rec.m_OriginalMaterials.Insert(oldMat);
+            if (tex == "" && oldTex == "")
+                continue;
             // SetObjectTexture / SetObjectMaterial: scripts\3_game\entities\entityai.c:2896,2899
-            target.SetObjectTexture(i, tex);
+            if (tex != "")
+                target.SetObjectTexture(i, tex);
             target.SetObjectMaterial(i, mat);
         }
 
@@ -1103,57 +1106,18 @@ class LFHeliFLIRThermalPaint
 
     // After the record sweep: restore face/hands only for men whose root was
     // not reaffirmed this scan. FindRecord is null for those because RestoreUnseen
-    // already dropped the unseen records. Alive/dead restore split is the same
-    // as RestoreFaces.
+    // already dropped the unseen records.
     protected static void RestoreUnseenFaces()
     {
         int i;
-        int count;
-        Man man;
-        PlayerBase pb;
-        PluginLifespan lifespan;
         LFHeliFLIRThermalPaintRecord rec;
-        bool keep;
 
-        if (!s_FacePainted)
-            return;
-
-        count = s_FacePainted.Count();
-        for (i = count - 1; i >= 0; i = i - 1)
+        for (i = s_FacePainted.Count() - 1; i >= 0; i = i - 1)
         {
-            man = s_FacePainted.Get(i);
-            keep = false;
-            if (man)
-            {
-                rec = FindRecord(man);
-                if (rec)
-                {
-                    if (rec.m_SeenThisScan)
-                        keep = true;
-                }
-            }
-
-            if (keep)
+            rec = FindRecord(s_FacePainted.Get(i));
+            if (rec && rec.m_SeenThisScan)
                 continue;
-
-            if (man)
-            {
-                pb = PlayerBase.Cast(man);
-                if (pb)
-                {
-                    lifespan = PluginLifespan.GetInstance();
-                    if (lifespan)
-                    {
-                        // SynchBeardVisual returns early for a dead player, which
-                        // would leave the corpse painted; restore its face directly.
-                        if (pb.IsAlive())
-                            lifespan.SynchBeardVisual(pb, pb.GetLifeSpanState());
-                        else
-                            lifespan.LFHeliRestoreFace(pb);
-                    }
-                }
-            }
-            s_FacePainted.Remove(i);
+            RestoreFace(i);
         }
     }
 

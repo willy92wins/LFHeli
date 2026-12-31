@@ -94,7 +94,7 @@ class LFHeli_V22 extends LFHeli_Placeholder
     {
         if (!q || q.ToDelete() || !q.IsKindOf("LFQuad_base") || q.GetParent() || q.GetHierarchyParent())
             return false;
-        if (q.IsDamageDestroyed() || q.EngineIsOn() || q.HasCrew() || !q.GetPhysics())
+        if (q.IsDamageDestroyed() || q.HasCrew() || !q.GetPhysics())
             return false;
         vector p = WorldToModel(q.GetPosition());
         if (Math.AbsFloat(p[0]) > 0.21 || Math.AbsFloat(p[1] + 0.887) > 0.095 || Math.AbsFloat(p[2] + 0.20) > 0.36)
@@ -218,7 +218,7 @@ class LFHeli_V22 extends LFHeli_Placeholder
 
     protected bool V22Stow(CarScript q)
     {
-        if (!q || q.ToDelete() || ToDelete() || m_V22Parcel || q.HasCrew() || q.EngineIsOn())
+        if (!q || q.ToDelete() || ToDelete() || m_V22Parcel || q.HasCrew())
             return false;
         if (q.GetParent() && q.GetParent() != this)
             return false;
@@ -310,6 +310,8 @@ class LFHeli_V22 extends LFHeli_Placeholder
         q.GetNetworkID(lo,hi);
         if ((lo == 0 && hi == 0) || GetGame().GetObjectByNetworkId(lo,hi) != q)
             return false;
+        if (q.EngineIsOn())
+            q.EngineStop();
         if (!V22Stow(q))
             return false;
 
@@ -331,7 +333,7 @@ class LFHeli_V22 extends LFHeli_Placeholder
     {
         if (!GetGame().IsServer() || !V22HasLoad() || !V22CargoParked() || !V22ClearOfPeople())
             return false;
-        if (!m_V22Parcel || m_V22Parcel.GetParent() != this || m_V22Parcel.HasCrew() || m_V22Parcel.EngineIsOn())
+        if (!m_V22Parcel || m_V22Parcel.GetParent() != this || m_V22Parcel.HasCrew())
             return false;
         CarScript freed = m_V22Parcel;
         if (!V22Unstow(true))
@@ -595,9 +597,11 @@ class LFHeli_V22 extends LFHeli_Placeholder
         m_V22Settle = 0.0;
         if (!m_V22Chocked)
             return;
-        if (GetPhysics())
+        Physics body = GetPhysics();
+        if (body)
         {
-            dBodySetLinearFactor(this,"1 1 1");
+            if (body.GetSimulationState() != SimulationState.SIMULATION)
+                body.ChangeSimulationState(SimulationState.SIMULATION);
             dBodyActive(this,ActiveState.ACTIVE);
         }
         m_V22Chocked = false;
@@ -645,7 +649,13 @@ class LFHeli_V22 extends LFHeli_Placeholder
             return;
         }
         Physics body = GetPhysics();
-        if (!dBodyIsDynamic(this) || body.IsKinematic() || m_V22DeckShape >= body.GetNumGeoms() || body.GetGeomName(m_V22DeckShape) != "v22_load")
+        // Never catch the hull half way through a turn: grounded only looks at the linear speed.
+        if (!m_V22Chocked && (!dBodyIsDynamic(this) || body.IsKinematic() || body.GetAngularVelocity().Length() > 0.026))
+        {
+            V22Release();
+            return;
+        }
+        if (m_V22DeckShape >= body.GetNumGeoms() || body.GetGeomName(m_V22DeckShape) != "v22_load")
         {
             V22Release();
             return;
@@ -661,9 +671,12 @@ class LFHeli_V22 extends LFHeli_Placeholder
         if (m_V22Settle < 0.55)
             return;
 
-        // Only this parked hull. Dedicated reproduced equal velocities
-        // before locking and after release for a load at the ramp tip.
-        dBodySetLinearFactor(this,vector.Zero);
+        // Only this parked hull. It keeps its collision and leaves the simulation. A zero linear
+        // factor held the place but not the rotation: a quad leaving the bay turned the hull
+        // about its centre of mass and the ground could not push it back out.
+        body.ChangeSimulationState(SimulationState.COLLISION);
+        if (body.GetSimulationState() != SimulationState.COLLISION)
+            return;
         m_V22Chocked = true;
         m_V22Settle = 0.0;
 #ifdef DIAG

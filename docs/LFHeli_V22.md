@@ -36,13 +36,17 @@ The first time, the server writes `$profile:LFHeli/LFHeli_V22.json` with the val
 
 The hold takes one LFQuad, which is another mod and is optional.
 
-1. Drive it up the ramp to the marks on the floor, stop the engine and get off.
-2. On foot, look at the quad or at the floor marks and use **Asegurar quad** (secure). Four orange straps hold it.
+1. Drive it up the ramp to the marks on the floor and get off.
+2. On foot, look at the quad or at the floor marks and use **Asegurar quad** (secure). Four orange straps hold it, and its
+   engine stops if it was still running.
 3. Close the ramp and fly. The engine of the V-22 does not start with a loose quad in the hold.
 4. After landing, stop the engine, open the ramp, leave every seat empty and use **Soltar quad** (release).
 
 The quad has to be whole, aligned with the marks, empty and with its four wheels. **Unload it before a server restart or
 before storing the V-22 in a virtual garage**: the link between both vehicles is not saved.
+
+With the ramp open and the engine off, the aircraft holds its place while the quad goes in and out. It has to come to rest
+first. On rough ground it may never do so, and then the quad cannot be secured or released: land somewhere flatter.
 
 ## Model
 

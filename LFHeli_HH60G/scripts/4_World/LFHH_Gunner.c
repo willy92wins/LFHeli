@@ -208,6 +208,7 @@ modded class PlayerBase
         m_LFHH_Row = row;
         GetItemAccessor().EnableAutoAnimInstUpdateOnHandsChange(false);
         SetAnimationInstanceByName(row, LFHH_Crew.BLEND);
+        LFHH_FreeHands(true);
     }
 
     void LFHH_DropRow()
@@ -215,8 +216,36 @@ modded class PlayerBase
         if (m_LFHH_Row == "")
             return;
         m_LFHH_Row = "";
+        LFHH_FreeHands(false);
         GetItemAccessor().EnableAutoAnimInstUpdateOnHandsChange(true);
         SetAnimationInstanceByName(LFHH_Crew.GAME, LFHH_Crew.BLEND);
+    }
+
+    // The graph of Survivor Animations takes the left hand to the rifle in the hands, and the others see
+    // it off the grip even with the rifle put away for the ride. It follows a variable that the server
+    // sends to them and that the mod writes on every tick. The seat takes away the index it writes with
+    // and leaves the variable as with no item. The graph of the game has no such variable.
+    protected void LFHH_FreeHands(bool free)
+    {
+        if (!GetGame().IsServer())
+            return;
+        int kind = GetAnimInterface().BindVariableInt("ItemInHandsType");
+        if (kind == -1)
+            return;
+        int from = kind;
+        int to = -1;
+        if (!free)
+        {
+            from = -1;
+            to = kind;
+        }
+        int index = -2;
+        EnScript.GetClassVar(this, "itemInHandsType", 0, index);
+        if (index != from)
+            return;
+        EnScript.SetClassVar(this, "itemInHandsType", 0, to);
+        if (free)
+            AnimSetInt(kind, 0);
     }
 
     // The hands go where the gun is. The game turns the body of whoever is seated with a look angle of

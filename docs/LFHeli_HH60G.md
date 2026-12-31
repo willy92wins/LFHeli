@@ -55,6 +55,8 @@ points where the gunner looks. The strip at the bottom left shows the rounds lef
 - They can hurt players, infected and other vehicles, up to 240 m. The helicopter itself and its crew are protected.
 - Players within 600 m of the gun see where each round lands.
 - An open menu, or another window in front of the game, puts the gun back to safe.
+- The hands stay on the grips also with a rifle in hand and the Survivor Animations mod loaded.
+- With the gun up and turned all the way to the tail, an elbow of the gunner shows through the hull, below the window.
 
 The server decides every shot. A server with safe zones or rules of its own can add them in `LFHH_Allows()`, in
 `LFHeli_HH60G_Armed.c`.

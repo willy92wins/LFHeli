@@ -27,6 +27,9 @@ With the engine running, the copilot holds the action key to open the sight. It 
 down. The mouse or `W`, `A`, `S` and `D` move it, the wheel or `+` and `-` zoom from 1 to 8, `Q` changes between normal,
 night and thermal vision, and `Esc` or `Space` closes it.
 
+In thermal vision, people stand out bright and solid, the skin a little brighter than the clothes. The weapon on the back, the
+plate carrier and the dead stay cold. Infected are dimmer. Animals and vehicles with the engine running are white.
+
 ## Flight profile
 
 The first time, the server writes `$profile:LFHeli/LFHeli_OH1.json` with the values of
