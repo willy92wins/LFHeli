@@ -474,6 +474,9 @@ class LFHeli_Base extends CarScript
         // solver channel instead. enentity.c:97 (mask), :213 (EOnContact).
         SetEventMask(EntityEvent.CONTACT);
 
+        if (!GetGame().IsDedicatedServer())
+            s_Here.Insert(this);
+
         m_State = LFHeliState.PARKED;
         m_MountWakeUntil = 0;
         m_BodyScanNextTime = 0;
@@ -2519,6 +2522,47 @@ class LFHeli_Base extends CarScript
         place[1] = place[1] + depth + SUNK_CLEARANCE_M;
         SetPosition(place);
         Print("[LFHELI-STORE] raised type=" + GetType() + " by=" + depth.ToString() + " to=" + place.ToString());
+    }
+
+    // Client: every helicopter there is. One that goes leaves a null behind.
+    protected static ref array<LFHeli_Base> s_Here = new array<LFHeli_Base>;
+    // Client: everybody else in a seat of this one that has an animation instance of its own.
+    protected ref array<PlayerBase> m_SeatedOthers = new array<PlayerBase>;
+
+    // Client, on every frame, from the mission.
+    static void TickSeatedOthers()
+    {
+        for (int i = s_Here.Count() - 1; i >= 0; i--)
+        {
+            if (s_Here[i])
+                s_Here[i].WatchSeatedOthers();
+            else
+                s_Here.Remove(i);
+        }
+    }
+
+    // Such a seat keeps its instance until the server takes it away, a moment after the item in the hands
+    // is shown again. That item would then be held with one hand from there on, for everybody but its
+    // owner. The instance of the game is put back on the frame the seat is left, before the item is seen.
+    protected void WatchSeatedOthers()
+    {
+        for (int i = m_SeatedOthers.Count() - 1; i >= 0; i--)
+        {
+            PlayerBase gone = m_SeatedOthers[i];
+            if (gone && CrewMemberIndex(gone) >= 0)
+                continue;
+            if (gone)
+                gone.LFHeliSeatLeft();
+            m_SeatedOthers.Remove(i);
+        }
+        for (int seat = 0; seat < CrewSize(); seat++)
+        {
+            PlayerBase person = PlayerBase.Cast(CrewMember(seat));
+            if (!person || !person.IsAlive() || person == GetGame().GetPlayer() || m_SeatedOthers.Find(person) >= 0)
+                continue;
+            if (!person.GetItemAccessor().IsAutoAnimInstUpdateOnHandsChangeEnabled())
+                m_SeatedOthers.Insert(person);
+        }
     }
 
     // Client presentation smoothing (the 3.7 pass), DISABLED by CLIENT_SMOOTHING_ENABLED.

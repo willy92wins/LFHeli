@@ -232,6 +232,7 @@ modded class MissionGameplay
         super.OnUpdate(timeslice);
         LFHeliFLIRClientSession.TickClient(timeslice);
         LFHeliFLIRThermalPaint.Tick(timeslice);
+        LFHeli_Base.TickSeatedOthers();
 #ifdef DIAG
         LFHeliFLIRAutotestClient.OnMissionUpdate(timeslice);
         LFHeliScriptedPilot.OnMissionUpdate(timeslice);
