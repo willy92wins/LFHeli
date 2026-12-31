@@ -804,27 +804,28 @@ modded class PlayerBase
     // In a seat with an animation instance of its own it does it even when that item is put away, and the
     // hand is left in the air. It follows a variable that the mod writes on every tick and that the server
     // sends to everybody else. While the item is away the mod loses the index it writes with, and the
-    // variable stays as with no item. The graph of the game has no such variable.
+    // variable stays as with no item. The game without that mod has neither the index nor the variable,
+    // and it logs an error every time the variable is asked for.
     protected void LFHeliFreeHands(bool free)
     {
         m_LFHeliItemAway = free;
+        int index = -2;    // left as it is without the mod
+        EnScript.GetClassVar(this, "itemInHandsType", 0, index);
+        bool taken = index == -1;
+        if (index == -2 || taken == free)
+            return;
         int kind = GetAnimInterface().BindVariableInt("ItemInHandsType");
         if (kind == -1)
             return;
-        int from = kind;
-        int to = -1;
         if (!free)
         {
-            from = -1;
-            to = kind;
-        }
-        int index = -2;
-        EnScript.GetClassVar(this, "itemInHandsType", 0, index);
-        if (index != from)
+            EnScript.SetClassVar(this, "itemInHandsType", 0, kind);
             return;
-        EnScript.SetClassVar(this, "itemInHandsType", 0, to);
-        if (free)
-            AnimSetInt(kind, 0);
+        }
+        if (index != kind)
+            return;
+        EnScript.SetClassVar(this, "itemInHandsType", 0, -1);
+        AnimSetInt(kind, 0);
     }
 
     // Called by the helicopter on the clients of everybody else.
