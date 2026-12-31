@@ -88,6 +88,8 @@ of `LFHeli_Scrap`. Load the core first, on the server and on every client.
 - In the thermal view of the OH-1, the MH-6 and the HH-60G, people are solid by day and at night, and they get their own face
   back when the view changes or the sight closes.
 - The knees and the feet of the door gunners of the HH-60G stay inside the hull over the whole travel of the gun.
+- With a rifle in the hands and Survivor Animations loaded, the others see the left hand of everybody aboard where it rests
+  with empty hands, and the rifle held with both hands after getting out.
 - A quad pushed out of the hold of a parked V-22 no longer moves the aircraft. Nobody has driven one out by hand since then.
 - All of this was measured with one player and the server on the same computer. Two real players in the two-seat Scrap have
   not been tested.

@@ -778,4 +778,61 @@ modded class PlayerBase
         GetGame().GetMission().RemoveActiveInputExcludes({"lfhelicopter"});
         m_LFHeliInputExcludeActive = false;
     }
+
+    protected bool m_LFHeliItemAway;    // the item in the hands is put away for the ride
+
+    // The hands of whoever is aboard, on every tick of the ride: some airframes give the variable of
+    // LFHeliFreeHands back when somebody moves to another seat.
+    override void CommandHandler(float pDt, int pCurrentCommandID, bool pCurrentCommandFinished)
+    {
+        super.CommandHandler(pDt, pCurrentCommandID, pCurrentCommandFinished);
+        bool aboard = pCurrentCommandID == DayZPlayerConstants.COMMANDID_VEHICLE && !pCurrentCommandFinished;
+        bool away = aboard && LFHeliItemAway();
+        if (away || m_LFHeliItemAway)
+            LFHeliFreeHands(away);
+    }
+
+    protected bool LFHeliItemAway()
+    {
+        HumanCommandVehicle ride = GetCommand_Vehicle();
+        if (!ride || !LFHeli_Base.Cast(ride.GetTransport()))
+            return false;
+        return GetItemAccessor().IsItemInHandsHidden();
+    }
+
+    // The graph of Survivor Animations takes the left hand of whoever is seated to the item in the hands.
+    // In a seat with an animation instance of its own it does it even when that item is put away, and the
+    // hand is left in the air. It follows a variable that the mod writes on every tick and that the server
+    // sends to everybody else. While the item is away the mod loses the index it writes with, and the
+    // variable stays as with no item. The graph of the game has no such variable.
+    protected void LFHeliFreeHands(bool free)
+    {
+        m_LFHeliItemAway = free;
+        int kind = GetAnimInterface().BindVariableInt("ItemInHandsType");
+        if (kind == -1)
+            return;
+        int from = kind;
+        int to = -1;
+        if (!free)
+        {
+            from = -1;
+            to = kind;
+        }
+        int index = -2;
+        EnScript.GetClassVar(this, "itemInHandsType", 0, index);
+        if (index != from)
+            return;
+        EnScript.SetClassVar(this, "itemInHandsType", 0, to);
+        if (free)
+            AnimSetInt(kind, 0);
+    }
+
+    // Called by the helicopter on the clients of everybody else.
+    void LFHeliSeatLeft()
+    {
+        if (!IsAlive())
+            return;
+        GetItemAccessor().EnableAutoAnimInstUpdateOnHandsChange(true);
+        SetAnimationInstanceByName("dz/anims/workspaces/player/player_main/player_main.asi", 0.5);
+    }
 }
