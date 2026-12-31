@@ -47,7 +47,8 @@ of `LFHeli_Scrap`. Load the core first, on the server and on every client.
   pins it to the centre of the vehicle, which is out of view from most places beside a long one, and left it cut off at the
   edge of the screen.
 - A FLIR sight with three vision modes (normal, NVG, thermal); the thermal view is driven by a post-process requester
-  (`PPERequester_LFHeliFLIRThermal`).
+  (`PPERequester_LFHeliFLIRThermal`) and by the materials that whoever looks through it gives to people, animals and
+  vehicles while it lasts (`LFHeliFLIRThermalPaint`).
 - Fire control for the airframes that carry weapons: one shot for every click, one per second while the button is held,
   and the shots left on the HUD. What a shot is belongs to the airframe.
 - Flight traits that each airframe turns on in its own config: a bank that stays where the pilot leaves it, a drag for
@@ -84,6 +85,10 @@ of `LFHeli_Scrap`. Load the core first, on the server and on every client.
   materials and its lifetime when the server restarted, and was finished afterwards.
 - The action prompt was whole in 110 looks at the seven helicopters, the airframe of the Gaviota, a truck and a car, at
   1920x1080. Other resolutions have only been calculated.
+- In the thermal view of the OH-1, the MH-6 and the HH-60G, people are solid by day and at night, and they get their own face
+  back when the view changes or the sight closes.
+- The knees and the feet of the door gunners of the HH-60G stay inside the hull over the whole travel of the gun.
+- A quad pushed out of the hold of a parked V-22 no longer moves the aircraft. Nobody has driven one out by hand since then.
 - All of this was measured with one player and the server on the same computer. Two real players in the two-seat Scrap have
   not been tested.
 - The helicopters are working examples, not finished art.

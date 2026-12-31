@@ -1,57 +1,57 @@
 #ifndef SERVER
 
-// Client-only. PluginLifespan.SynchBeardVisual bails out for a dead player
-// (pluginlifespan.c:238-239) and for a corpse (pluginlifespan.c:293-294), so a
-// body painted by the FLIR never gets its own face back once it dies. This
-// hook reapplies only the face texture and material of the level the player is
-// already at, without those two guards, so the FLIR can restore a corpse too.
-// It does not touch the beard or the bloody hands.
+// Client-only. The thermal sight of the FLIR overrides the face of the people it sees and
+// the engine has no getter for it, so the own face of each one is worked out here.
+// PluginLifespan.SynchBeardVisual cannot give it back to a corpse (pluginlifespan.c:238,
+// 293) nor to a class without beard levels, such as every woman (:153-158).
 
 modded class PluginLifespan
 {
-    // Mirror of the face part of SetPlayerLifespanLevel (pluginlifespan.c:302-354).
-    // BEARD_EXTRA borrows the BEARD_LARGE face (pluginlifespan.c:345-349) because
-    // the extra beard texture belongs on the head, not on the skin.
-    void LFHeliRestoreFace(PlayerBase player)
+    override void SynchLifespanVisual(PlayerBase player, int beard_state_visible, bool bloody_hands_visible, bool blood_type_visible, int blood_type)
     {
-        LifespanLevel level;
-        LifespanLevel faceLevel;
-        array<ref LifespanLevel> lifespanLevels;
+        super.SynchLifespanVisual(player, beard_state_visible, bloody_hands_visible, blood_type_visible, blood_type);
+        LFHeliFLIRThermalPaint.OnLookSynched(player);
+    }
 
-        if (!player)
-            return;
+    // The face of the beard level the player is at, or the one its class declares.
+    bool LFHeliOwnFace(PlayerBase player, out string tex, out string mat)
+    {
+        array<ref LifespanLevel> levels;
+        string path;
+        int at;
 
-        if (!m_PlayerCurrentLevel)
-            return;
+        // BEARD_EXTRA wears the BEARD_LARGE face (pluginlifespan.c:345-349): that beard
+        // belongs on the head, not on the skin.
+        at = player.GetLifeSpanState();
+        if (at > LifeSpanState.BEARD_LARGE)
+            at = LifeSpanState.BEARD_LARGE;
 
-        if (!m_PlayerCurrentLevel.Contains(player))
-            return;
-
-        level = m_PlayerCurrentLevel.Get(player);
-        if (!level)
-            return;
-
-        faceLevel = level;
-        if (level.GetLevel() == LifeSpanState.BEARD_EXTRA)
+        levels = m_LifespanLevels.Get(player.GetPlayerClass());
+        if (levels && at < levels.Count())
         {
-            if (!m_LifespanLevels)
-                return;
-
-            lifespanLevels = m_LifespanLevels.Get(player.GetPlayerClass());
-            if (!lifespanLevels)
-                return;
-
-            if (lifespanLevels.Count() <= LifeSpanState.BEARD_LARGE)
-                return;
-
-            faceLevel = lifespanLevels.Get(LifeSpanState.BEARD_LARGE);
-            if (!faceLevel)
-                return;
+            tex = levels.Get(at).GetTextureName();
+            mat = levels.Get(at).GetMaterialName();
+        }
+        else
+        {
+            path = "CfgFaces " + player.ConfigGetString("faceType") + " Default ";
+            GetGame().ConfigGetText(path + "texture", tex);
+            GetGame().ConfigGetText(path + "material", mat);
         }
 
-        // SetFaceTexture / SetFaceMaterial: man.c:33,35
-        player.SetFaceTexture(faceLevel.GetTextureName());
-        player.SetFaceMaterial(faceLevel.GetMaterialName());
+        return tex != "" && mat != "";
+    }
+
+    void LFHeliRestoreFace(PlayerBase player)
+    {
+        string tex;
+        string mat;
+
+        if (!LFHeliOwnFace(player, tex, mat))
+            return;
+
+        player.SetFaceTexture(tex);
+        player.SetFaceMaterial(mat);
 
         // A decayed corpse repaints its own face in UpdateCorpseStateVisual
         // (playerbase.c:9639), which must win over the restore above.

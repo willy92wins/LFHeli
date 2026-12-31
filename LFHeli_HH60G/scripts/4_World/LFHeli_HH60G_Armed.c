@@ -425,12 +425,11 @@ class LFHeli_HH60G_Armed extends LFHeli_Placeholder
     }
 
     // The clients of everyone else do not run the seat of a player, so the helicopter gives each
-    // occupant his pose and takes it back when the seat is left.
+    // occupant his pose and takes it back when the seat is left. It takes it back on the same frame:
+    // the item comes back to the hands a moment later, and the game only puts the hold of that item
+    // on a body that is free of the pose by then.
     protected void LFHH_DressCrew(float now)
     {
-        if (now < m_LFHH_DressAt)
-            return;
-        m_LFHH_DressAt = now + 0.25;
         if (!m_LFHH_Dressed)
             m_LFHH_Dressed = new array<PlayerBase>;
         for (int i = m_LFHH_Dressed.Count() - 1; i >= 0; i--)
@@ -442,6 +441,9 @@ class LFHeli_HH60G_Armed extends LFHeli_Placeholder
                 gone.LFHH_DropRow();
             m_LFHH_Dressed.Remove(i);
         }
+        if (now < m_LFHH_DressAt)
+            return;
+        m_LFHH_DressAt = now + 0.25;
         for (int seat = 0; seat < CrewSize(); seat++)
         {
             PlayerBase person = PlayerBase.Cast(CrewMember(seat));
