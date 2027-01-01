@@ -10,6 +10,7 @@ class LFGaviota_Frame extends ItemBase
     static const int SHEETS = 5;
 
     protected int m_LFSheets;       // sheets that the model shows
+    protected int m_LFShownSheets = -1; // visual-only cache; -1 means model phases not yet applied
 
     void LFGaviota_Frame()
     {
@@ -32,6 +33,7 @@ class LFGaviota_Frame extends ItemBase
         super.EEInit();
         if (GetGame().IsDedicatedServer())
             LFGaviotaWorks.KeepUnlisted(this);
+        m_LFShownSheets = -1;
         CountSheets();
         ShowSheets();
     }
@@ -39,7 +41,9 @@ class LFGaviota_Frame extends ItemBase
     override void AfterStoreLoad()
     {
         super.AfterStoreLoad();
+        m_LFShownSheets = -1;
         CountSheets();
+        ShowSheets();
     }
 
     override void OnVariablesSynchronized()
@@ -201,6 +205,8 @@ class LFGaviota_Frame extends ItemBase
 
     protected void ShowSheets()
     {
+        if (m_LFShownSheets == m_LFSheets)
+            return;
         for (int i = 2; i <= SHEETS; i++)
         {
             float hidden = 1;
@@ -208,6 +214,7 @@ class LFGaviota_Frame extends ItemBase
                 hidden = 0;
             SetAnimationPhase("plate" + i.ToString(), hidden);
         }
+        m_LFShownSheets = m_LFSheets;
     }
 
     override void OnDebugSpawn()
