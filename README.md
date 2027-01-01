@@ -91,6 +91,8 @@ of `LFHeli_Scrap`. Load the core first, on the server and on every client.
 - With a rifle in the hands and Survivor Animations loaded, the others see the left hand of everybody aboard where it rests
   with empty hands, and the rifle held with both hands after getting out.
 - A quad pushed out of the hold of a parked V-22 no longer moves the aircraft. Nobody has driven one out by hand since then.
+- With the ramp of the V-22 closed, none of 108 infected and none of 8 AI players of DayZ Expansion got into the hold.
+  Before, 7 of 126 infected did, and from 2 to 6 of every 8 AI players. The aircraft was parked, not flown in by a person.
 - All of this was measured with one player and the server on the same computer. Two real players in the two-seat Scrap have
   not been tested.
 - The helicopters are working examples, not finished art.
@@ -185,6 +187,8 @@ complete airframe, with its model.
 10. If the airframe weighs much more than a car, lower the damage of its contacts with `GetContactDamageCoef()`, as
     `LFHeli_V22/scripts/4_World/LFHeli_V22.c` does. With the value of the cars, the V-22 broke its engine just by appearing
     on a slope.
+11. If the airframe has a closed room where a person can stand, infected and AI players can turn up inside without using the
+    door. [The page of the V-22](docs/LFHeli_V22.md#model) says why and how its model prevents it.
 
 ## Controls
 
