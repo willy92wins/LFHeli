@@ -5,6 +5,7 @@ class LFHeli_V22 extends LFHeli_Placeholder
         if (GetGame().IsServer())
             V22WriteFirstProfile();
         super.EEInit();
+        V22FillContact();
     }
 
     // The core fills a missing $profile:LFHeli\<class>.json with its old kinematic
@@ -566,6 +567,25 @@ class LFHeli_V22 extends LFHeli_Placeholder
             body.SetGeomInteractionLayer(original,PhxInteractionLayers.NOCOLLISION);
     }
 
+    // The selections hold_fill1, hold_fill2... of the Geometry level fill the hold. They are there for
+    // the ground that the engine draws for the infected and the AI, which reads that level: with
+    // the hold empty it finds floor inside, and whoever stands by the hull is set down on it with
+    // the ramp shut. They are not obstacles, so nothing may touch them on either side.
+    protected void V22FillContact()
+    {
+        Physics body = GetPhysics();
+        if (!body)
+            return;
+        int part = 1;
+        int shape = body.GetGeom("hold_fill1");
+        while (shape >= 0 && body.GetGeomInteractionLayer(shape) != PhxInteractionLayers.NOCOLLISION)
+        {
+            body.SetGeomInteractionLayer(shape,PhxInteractionLayers.NOCOLLISION);
+            part++;
+            shape = body.GetGeom("hold_fill" + part.ToString());
+        }
+    }
+
     override protected void ApplyDoorAnim()
     {
         super.ApplyDoorAnim();
@@ -585,6 +605,7 @@ class LFHeli_V22 extends LFHeli_Placeholder
             V22RefreshCargo();
         if (IsDoorOpen(1) || m_V22DeckShape >= 0)
             V22RampContact();
+        V22FillContact();
     }
 
     // Cargo support is a temporary server-side parking constraint, never a
