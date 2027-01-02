@@ -28,6 +28,8 @@ The first time, the server writes `$profile:LFHeli/LFHeli_V22.json` with the val
   seat with the ramp closed.
 - The pilot and the copilot get in from the ground beside their window or from the aisle, also with the ramp closed.
 - People can stand in the hold while it flies.
+- With the ramp closed, infected and AI players stay outside. With the ramp open they can walk up. If they do it just after
+  the aircraft arrives, the game puts most of them out again a few seconds later.
 - When a script or an admin tool teleports somebody who stands in the running aircraft, the game of that player keeps the
   character tied to the deck and it falls under the terrain. The addon notices and lets go of it in about a second. Stop the
   engine before moving people out of it.
@@ -52,3 +54,12 @@ first. On rough ground it may never do so, and then the quad cannot be secured o
 
 `LFHeli_V22.p3d` is an editable MLOD model. Keep the prefix `LFHeli_V22` and binarize it with `model.cfg`. The nearest
 level of detail has about 65,000 triangles and the farthest about 550.
+
+Five low upright sheets, `hold_fill1` to `hold_fill5`, run along the hold in the Geometry level only. The game draws
+walkable ground for infected and AI players around a parked vehicle, and it did so on the floor of the closed hold too:
+whoever was under the belly, or stuck against the side, was set down inside. The sheets leave no room for that ground.
+Nothing bumps into them, because `V22FillContact()` turns their contact off on the server and on every client.
+
+Keep the sheets if you edit the model, between 0.60 and 0.75 m high. With lower ones some ground is left. Higher ones stop
+people from getting on and off a quad in the hold, because the game looks for free room there and also counts parts without
+contact.
